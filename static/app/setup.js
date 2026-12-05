@@ -155,7 +155,7 @@
       title: player.name,
       render(body, close) {
         const taken = new Set(game.players.filter((p) => p.id !== playerId && p.user_id).map((p) => p.user_id));
-        const account = h("select", { name: "user_id" }, h("option", { value: "" }, "No account"),
+        const account = h("select", { name: "user_id", "aria-label": "Account" }, h("option", { value: "" }, "No account"),
           people.users.filter((user) => !taken.has(user.id)).map((user) =>
             h("option", { value: String(user.id), selected: user.id === player.user_id }, `${userName(user)} (@${user.username})`)));
         // A link to an account we can't see right now (offline) is kept as it is.
@@ -337,6 +337,7 @@
     function drawCourse(g) {
       const par = g.holes.reduce((n, x) => n + x.par, 0);
       courseCount.textContent = g.holes.length ? `${U.plural(g.holes.length, "hole")} · par ${par}` : "";
+      const refocus = U.holdFocus(courseList);
       Core.clear(courseList).append(...g.holes.map((hole, i) => h("li", { class: "pg-course-row" },
         h("button", { type: "button", class: "pg-row", onclick: () => holeSheet(state, hole.id) },
           h("span", { class: "pg-num-pill" }, String(i + 1)),
@@ -344,8 +345,11 @@
             h("strong", {}, hole.bar_name || "No bar yet"),
             h("small", {}, [hole.drink || "Any drink", `par ${hole.par}`, hole.water ? "water hazard" : null,
               hole.bunker ? "bunker" : null, hole.bar_name && !located(hole) ? "not on the map" : null].filter(Boolean).join(" · ")))),
-        U.iconButton("up", `Move hole ${i + 1} up`, { disabled: i === 0, onclick: () => move(hole.id, -1) }),
-        U.iconButton("down", `Move hole ${i + 1} down`, { disabled: i === g.holes.length - 1, onclick: () => move(hole.id, 1) }))));
+        U.iconButton("up", `Move hole ${i + 1} up`, { disabled: i === 0, "data-focus": `up:${hole.id}`,
+          onclick: () => move(hole.id, -1) }),
+        U.iconButton("down", `Move hole ${i + 1} down`, { disabled: i === g.holes.length - 1,
+          "data-focus": `down:${hole.id}`, onclick: () => move(hole.id, 1) }))));
+      refocus();
       // Planning help: how far the walks are.
       Core.clear(courseTips);
       let total = 0;

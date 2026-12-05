@@ -15,6 +15,7 @@
   });
   const MIN_ZOOM = 10;
   const MAX_ZOOM = 19;
+  const MAX_TILE_ZOOM = 18;    // the server serves tiles up to here (app/maps.py); closer in, they are enlarged
   const SINGLE_POINT_ZOOM = 16;
   const FIT_MAX_ZOOM = 17;
   const TILE_URL = "/api/map/tiles/{z}/{x}/{y}.png";
@@ -115,13 +116,23 @@
       closePopupOnClick: false,
     });
     map.attributionControl.setPrefix(PREFIX);
-    L.tileLayer(TILE_URL, {
+    const tiles = L.tileLayer(TILE_URL, {
       minZoom: MIN_ZOOM,
       maxZoom: MAX_ZOOM,
+      maxNativeZoom: MAX_TILE_ZOOM,
       bounds,                 // never ask for tiles the server refuses
       attribution: ATTRIBUTION,
       className: "pg-map-tiles",
     }).addTo(map);
+    // The server answers "busy" rather than queue when many tiles are wanted
+    // at once. Ask once more a moment later, so the map doesn't keep a hole.
+    tiles.on("tileerror", (event) => {
+      const tile = event.tile;
+      if (!tile || tile.dataset.pgRetried) return;
+      tile.dataset.pgRetried = "yes";
+      const src = tile.src;
+      setTimeout(() => { if (tile.isConnected) tile.src = src; }, 1500);
+    });
 
     const routeLayer = L.layerGroup().addTo(map);
     const pinLayer = L.layerGroup().addTo(map);

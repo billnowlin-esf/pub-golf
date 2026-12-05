@@ -94,3 +94,14 @@ def test_bars_require_sign_in(client):
     assert client.get("/api/bars").status_code == 401
     register(client, "alice")
     assert client.get("/api/bars").json() == {"bars": []}
+
+
+def test_the_directory_limit_counts_removed_bars(alice, monkeypatch):
+    from app import bars as bars_module
+    monkeypatch.setattr(bars_module, "MAX_BARS", 2)
+    for _ in range(8):  # four times the limit, counting the removed ones
+        bar = new_id()
+        assert alice.put_bar(bar, name="Pop-up").status_code == 200
+        assert alice.delete_bar(bar).status_code == 200
+    r = alice.put_bar(new_id(), name="One too many")
+    assert r.status_code == 422 and "full" in r.json()["detail"]

@@ -214,8 +214,73 @@ def test_score_range(alice, course):
     cell = dict(type="score.set", player_id=players[0], hole_id=holes[0])
     assert alice.op(game_id, strokes=100, **cell).status_code == 422
     assert alice.op(game_id, strokes=-1, **cell).status_code == 422
-    assert alice.op(game_id, strokes=0, **cell).status_code == 200
+    assert alice.op(game_id, strokes=0, **cell).status_code == 422  # a hole takes at least one sip
+    assert alice.op(game_id, strokes=1, **cell).status_code == 200
     assert alice.op(game_id, strokes=99, **cell).status_code == 200
+
+
+def test_a_note_on_its_own_leaves_the_score_alone(alice, bob, course):
+    """A phone whose copy is behind must not wipe a score by saving a note."""
+    game_id, holes, players, _ = course
+    cell = dict(type="score.set", player_id=players[0], hole_id=holes[0])
+    bob.ok(game_id, strokes=4, **cell)
+    alice.ok(game_id, note="spilled half of it", **cell)          # no strokes field at all
+    assert [(s["strokes"], s["note"]) for s in alice.game(game_id)["scores"]] == [(4, "spilled half of it")]
+    alice.ok(game_id, strokes=None, **cell)                        # null still clears
+    assert [(s["strokes"], s["note"]) for s in alice.game(game_id)["scores"]] == [(None, "spilled half of it")]
+    # A note on a cell with no score yet, then nothing to change at all.
+    other = dict(type="score.set", player_id=players[1], hole_id=holes[0])
+    rev = alice.ok(game_id, note="left early", **other)["rev"]
+    assert alice.ok(game_id, **other)["rev"] == rev
+    assert {(s["player_id"], s["strokes"], s["note"]) for s in alice.game(game_id)["scores"]} == {
+        (players[0], None, "spilled half of it"), (players[1], None, "left early")}
+
+
+def test_numbers_too_big_for_the_database_are_refused_not_crashed(alice, course):
+    """A 500 would make the phone's outbox retry the same change for ever."""
+    game_id, _, players, _ = course
+    r = alice.op(game_id, type="player.put", player={"id": players[0], "name": "Bill", "user_id": 2**70})
+    assert r.status_code == 422
+    assert alice.client.get("/api/crew/log", params={"before_id": 2**70}).status_code == 422
+
+
+def test_the_list_survives_a_game_deleted_mid_read(alice, course, monkeypatch):
+    from app import games
+    game_id = course[0]
+    other = new_id()
+    alice.ok(other, type="game.create", title="Second")
+    real = games.game_document
+    monkeypatch.setattr(games, "game_document", lambda conn, gid: None if gid == other else real(conn, gid))
+    r = alice.client.get("/api/games")
+    assert r.status_code == 200 and [g["id"] for g in r.json()["games"]] == [game_id]
+
+
+def test_caps_count_removed_things_too(alice, monkeypatch):
+    from app import games
+    monkeypatch.setattr(games, "MAX_GAMES", 2)
+    monkeypatch.setattr(games, "MAX_RULES", 2)
+    monkeypatch.setattr(games, "MAX_PENALTIES_PER_PLAYER", 2)
+    game_id, player = new_id(), new_id()
+    alice.ok(game_id, type="game.create", title="One", players=[{"id": player, "name": "Bill"}])
+    # Add and remove a rule over and over: allowed up to CHURN times the limit, then refused.
+    for _ in range(2 * games.CHURN):
+        rule = new_id()
+        alice.ok(game_id, type="rule.put", rule={"id": rule, "label": "Spill", "strokes": 1})
+        alice.ok(game_id, type="rule.delete", id=rule)
+    r = alice.op(game_id, type="rule.put", rule={"id": new_id(), "label": "Spill", "strokes": 1})
+    assert r.status_code == 422 and "start a new one" in r.json()["detail"]
+    for _ in range(2 * games.CHURN):
+        pen = new_id()
+        alice.ok(game_id, type="penalty.add", id=pen, player_id=player, label="Spill", strokes=1)
+        alice.ok(game_id, type="penalty.delete", id=pen)
+    assert alice.op(game_id, type="penalty.add", id=new_id(), player_id=player, label="Spill",
+                    strokes=1).status_code == 422
+    # Games themselves: the list shows MAX_GAMES, so no more than that may exist.
+    alice.ok(new_id(), type="game.create", title="Two")
+    third = alice.op(new_id(), type="game.create", title="Three")
+    assert third.status_code == 422 and "delete an old one" in third.json()["detail"]
+    alice.ok(game_id, type="game.delete")
+    alice.ok(new_id(), type="game.create", title="Three")
 
 
 def test_limits(alice):

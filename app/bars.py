@@ -83,7 +83,10 @@ def put_bar(body: BarBody, request: Request, bar_id: str = BAR_ID, fence: Fence 
             if existing is not None and existing["deleted_at"] is not None:
                 raise FinalRefusal(410, "the bar was deleted")
             if existing is None:
-                if conn.execute("SELECT COUNT(*) FROM bars WHERE deleted_at IS NULL").fetchone()[0] >= MAX_BARS:
+                # Removed bars stay in the table, so they count too, up to four times the limit.
+                kept, ever = conn.execute(
+                    "SELECT COALESCE(SUM(deleted_at IS NULL), 0), COUNT(*) FROM bars").fetchone()
+                if kept >= MAX_BARS or ever >= MAX_BARS * 4:
                     raise FinalRefusal(422, "the bar directory is full")
                 conn.execute(
                     "INSERT INTO bars (id, name, address, lat, lng, notes, created_by, created_at, updated_by, "

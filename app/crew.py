@@ -52,7 +52,7 @@ def log(
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(get_db),
     limit: int = Query(50, ge=1, le=200),
-    before_id: int | None = Query(None, ge=1, description="page back: pass the smallest id you have"),
+    before_id: int | None = Query(None, ge=1, le=2**62, description="page back: pass the smallest id you have"),
     scope: str | None = Query(None, pattern="^(" + "|".join(SCOPES) + ")$"),
     game_id: str | None = Query(None, max_length=36),
 ) -> dict:

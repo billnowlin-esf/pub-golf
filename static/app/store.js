@@ -83,6 +83,8 @@
 
   function forget() {
     docs.clear();
+    // Drafts of the user who just left stay in localStorage: they are sent if
+    // that user signs in again on this phone.
     for (const draft of drafts.values()) clearTimeout(draft.timer);
     drafts.clear();
     barList = null;
@@ -206,7 +208,7 @@
           cell = { player_id: op.player_id, hole_id: op.hole_id, strokes: null, note: "", updated_at: at };
           doc.scores.push(cell);
         }
-        cell.strokes = op.strokes === undefined ? null : op.strokes;
+        if (op.strokes !== undefined) cell.strokes = op.strokes;      // left out: a note on its own
         if (op.note !== null && op.note !== undefined) cell.note = op.note;
         cell.updated_at = at;
         if (cell.strokes === null && !cell.note) doc.scores = doc.scores.filter((s) => s !== cell);
@@ -418,13 +420,48 @@
 
   // A score tap. Shown at once; queued when the tapping stops, so tapping "+"
   // four times sends one change, not four.
+  //
+  // Until it is in the outbox a draft is also kept in localStorage, which is
+  // written at once (the outbox's IndexedDB is not): a reload, or the phone
+  // closing the app half a second after a tap, must not lose the tap. What is
+  // left there is queued the next time the app starts.
+  const DRAFTS_KEY = "drafts";
+  const DRAFT_MAX_AGE = 24 * 3600;
+  let draftSerial = 0;
+
+  function savedDrafts() {
+    try {
+      const all = JSON.parse(App.util.storage.get(DRAFTS_KEY, "{}"));
+      return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function saveDraft(draft) {
+    const all = savedDrafts();
+    if (draft.op) all[draft.key] = { gameId: draft.gameId, label: draft.label, op: draft.op, n: draft.n, at: now(),
+      user: Core.session.user ? Core.session.user.id : null };
+    App.util.storage.set(DRAFTS_KEY, JSON.stringify(all));
+  }
+
+  function unsaveDraft(draft) {
+    const all = savedDrafts();
+    if (!(draft.key in all) || (all[draft.key] && all[draft.key].n) !== draft.n) return;   // a newer tap took its place
+    delete all[draft.key];
+    if (Object.keys(all).length) App.util.storage.set(DRAFTS_KEY, JSON.stringify(all));
+    else App.util.storage.remove(DRAFTS_KEY);
+  }
+
   function scoreSoon(gameId, playerId, holeId, strokes, label) {
     const key = `${gameId}|${playerId}|${holeId}`;
     const before = drafts.get(key);
     if (before) clearTimeout(before.timer);
-    const draft = { gameId, key, label, op: { type: "score.set", player_id: playerId, hole_id: holeId, strokes } };
+    const draft = { gameId, key, label, n: `${Date.now()}-${++draftSerial}`,
+      op: { type: "score.set", player_id: playerId, hole_id: holeId, strokes } };
     draft.timer = setTimeout(() => flushDraft(key), DRAFT_MS);
     drafts.set(key, draft);
+    saveDraft(draft);
     Core.emit("game:local", { id: gameId });
   }
 
@@ -434,11 +471,36 @@
     clearTimeout(draft.timer);
     // The draft stays visible until the outbox has it, so the number never flickers back.
     return op(draft.gameId, draft.op, draft.label)
+      .then(() => unsaveDraft(draft))
       .catch((err) => { Core.ui.toast(`That score wasn't saved: ${Core.ui.errorMessage(err)}`, "error"); })
       .finally(() => {
         if (drafts.get(key) === draft) drafts.delete(key);
         Core.emit("game:local", { id: draft.gameId });
       });
+  }
+
+  // Taps the app didn't live to queue last time (see scoreSoon).
+  let recovering = false;
+  async function recoverDrafts() {
+    const user = Core.session.user;
+    if (!user || recovering) return;
+    recovering = true;
+    try {
+      const all = savedDrafts();
+      for (const [key, saved] of Object.entries(all)) {
+        if (drafts.has(key)) continue;                             // being tapped right now
+        const valid = saved && typeof saved === "object" && saved.op && saved.op.type === "score.set" && saved.gameId;
+        const fresh = valid && now() - (saved.at || 0) <= DRAFT_MAX_AGE;
+        const mine = valid && saved.user === user.id;
+        if (mine && fresh) await op(saved.gameId, saved.op, saved.label);
+        // Someone else's fresh draft waits for them; everything else is done with.
+        if (mine || !fresh) unsaveDraft({ key, n: valid ? saved.n : all[key] && all[key].n });
+      }
+    } catch (err) {
+      /* still saved: tried again at the next start */
+    } finally {
+      recovering = false;
+    }
   }
 
   function flushDrafts() {
@@ -656,7 +718,9 @@
     const id = user ? user.id : null;
     if (id !== lastUser) forget();
     lastUser = id;
+    recoverDrafts();
   });
+  Core.on("app:ready", recoverDrafts);
 
   // Don't lose the last taps when the app is put away.
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDrafts(); });

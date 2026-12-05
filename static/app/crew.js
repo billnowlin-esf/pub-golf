@@ -86,6 +86,7 @@
       text: `${d.player} took ${d.strokes} on ${holeText(d)}` + (has(d.par) ? `, par ${d.par}` : ""),
       extra: has(d.note) ? quote(d.note) : "",
     }),
+    score_noted: (d) => ({ text: `Wrote a note for ${d.player} on ${holeText(d, false)}`, extra: has(d.note) ? quote(d.note) : "" }),
     score_cleared: (d) => ({ text: `Cleared ${possessive(d.player)} score on ${holeText(d, false)}`, extra: has(d.note) ? quote(d.note) : "" }),
     penalty_added: (d) => ({
       text: `${d.player}: ${U.signed(Number(d.strokes) || 0)} ${d.penalty}` + (has(d.hole) ? ` (${holeText(d, false)})` : ""),

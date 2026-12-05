@@ -10,7 +10,7 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   play. It is built on `billnowlin-esf/pwa-template`, which is the git remote
   `template`. The app version is in `app/version.py`; the template version is
   in `core/template_version.py`.
-- **The first playable version is on `staging` (0.3.0):**
+- **The first playable version is on `staging` (0.3.x):**
   - **Games:** plan a game (course, players, penalties), start it, score it,
     finish it. Past games stay as scorecards, and a new game can copy an old
     one's course and players.
@@ -215,6 +215,25 @@ These are dashboard jobs; remind the owner rather than working around them.
   - `sectionFor` in `util.js` decides which tab is lit.
   - Don't give `.core-header` a `backdrop-filter`. The fixed tab bar sits
     inside it and would be trapped.
+- **Between phones, the change that arrives last wins.** The fence only
+  orders changes from one phone.
+  - Editing a hole, a player or a bar sends every field, so a late edit from
+    a phone that was offline puts its old values back.
+  - + and − send the new score, not "one more". Two people tapping + for the
+    same player at the same moment count once.
+  - A note is sent without the score, so it can't undo one.
+  - Changing any of this changes the op format. Ask the owner first.
+- **Score taps wait half a second before they are queued** (`scoreSoon` in
+  `store.js`), so four taps send one change. Until then the tap is also in
+  localStorage (`pubgolf.drafts`) and is queued at the next start if the app
+  died first.
+- **Limits** (`app/games.py`, `app/bars.py`): 300 games, 36 holes, 60 players,
+  40 penalties in play, 200 penalties per player, 2000 bars. Removed rows are
+  kept (soft delete) and count too, up to four times each per-game limit.
+- **The map proxy must never tie up the server** (`app/maps.py`). Its routes
+  share the thread pool with scoring. Only a few OpenStreetMap requests run
+  at once, the rest answer 503 quickly, and there is an hourly tile budget.
+  Map tiles also count toward the API rate limits.
 - **The live stream (`/api/live`) is opened with POST,** so the service
   worker doesn't handle it (see "Waiting on the owner", item 2). Don't change
   it to GET or `EventSource`.

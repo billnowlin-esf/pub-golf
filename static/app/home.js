@@ -52,7 +52,7 @@
     U.sheet({
       title: "New game",
       render(body, close) {
-        const copyFrom = h("select", { name: "copy" },
+        const copyFrom = h("select", { name: "copy", "aria-label": "Start from" },
           h("option", { value: "" }, "A blank course"),
           games.map((g) => h("option", { value: g.id }, `Copy “${g.title}”`)));
         const withPlayers = h("input", { type: "checkbox", name: "players", checked: true });
@@ -89,7 +89,7 @@
             }
             await App.store.op(id, op, `Create game “${title}”`);
             close();
-            Core.router.go(`/games/${id}`);
+            App.util.go(`/games/${id}`);
           });
         });
         body.append(form);

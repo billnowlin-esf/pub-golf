@@ -91,7 +91,8 @@
     root.classList.add("pg-fading-colors");
     void root.offsetWidth;
     change();
-    setTimeout(() => root.classList.remove("pg-fading-colors"), 350);
+    // The header's colour is mid-fade right now: read it again for the status bar when it has settled.
+    setTimeout(() => { root.classList.remove("pg-fading-colors"); syncChrome(); }, 350);
   }
 
   function announce() {

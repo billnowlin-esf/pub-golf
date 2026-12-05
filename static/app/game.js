@@ -173,9 +173,9 @@
       const text = note.value.trim();
       if (text === (savedNote === null ? (cell ? cell.note : "") : savedNote)) return;
       savedNote = text;
-      await S.flushDrafts();
-      await send(game, { type: "score.set", player_id: playerId, hole_id: holeId, strokes: cell ? cell.strokes : null,
-        note: text }, `Note for ${player.name} on hole ${number}`);
+      // No strokes field: the note must not touch a score another phone may have changed.
+      await send(game, { type: "score.set", player_id: playerId, hole_id: holeId, note: text },
+        `Note for ${player.name} on hole ${number}`);
     }
     note.addEventListener("change", saveNote);
 
@@ -192,9 +192,11 @@
       now.append(h("span", {}, strokes === null ? "No score yet" : U.scoreName(strokes, hole.par)));
       where.textContent = `${holeTitle(hole, number)} · par ${hole.par}${hole.drink ? ` · ${hole.drink}` : ""}`;
       const top = Math.max(10, hole.par + 4, strokes || 0);
+      const refocus = U.holdFocus(pad);
       Core.clear(pad).append(...Array.from({ length: top }, (_, i) => i + 1).map((n) => h("button", { type: "button",
         class: (n === hole.par ? "par" : "") + (n === strokes ? " on" : ""), "aria-pressed": n === strokes ? "true" : "false",
         "aria-label": `${n} ${n === 1 ? "stroke" : "strokes"}`, onclick: () => set(n) }, String(n))));
+      refocus();
       clear.classList.toggle("pg-hidden", strokes === null || !live);
       penalties.update(game);
       note.readOnly = !live;
@@ -312,6 +314,7 @@
     function update(game) {
       const strip = box.querySelector(".pg-holes");
       const scroll = strip ? strip.scrollLeft : null;
+      queueMicrotask(U.holdFocus(box));     // after this redraw, give the focus back to the same control
       Core.clear(box);
       if (!game.holes.length || !game.players.length) {
         box.append(h("div", { class: "pg-card" }, U.empty("flag", "Not ready to play yet",

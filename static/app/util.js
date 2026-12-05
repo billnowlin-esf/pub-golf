@@ -77,12 +77,27 @@
   // A <dialog> that slides up from the bottom. The phone's back button (or
   // gesture) closes it instead of leaving the screen: opening pushes a history
   // entry with the same address, so the hash router doesn't notice.
+  //
+  // A dialog reports "close" a moment after it closes. Code that closes one
+  // sheet and at once opens another, or moves to another screen, would run
+  // before the closed sheet has stepped back in the history, and leave a dead
+  // entry that Back has to step over. So open sheets are tracked here, and a
+  // new sheet (or go(), below) takes over the entry of a sheet that just closed.
   let sheetCount = 0;
+  const openSheets = new Set();
+  const staleEntry = () => !!(history.state && history.state.pgSheet && !openSheets.has(history.state.pgSheet));
+
+  // Move to another screen. Use this rather than Core.router.go right after closing a sheet.
+  function go(path) {
+    if (staleEntry()) location.replace("#" + path);
+    else Core.router.go(path);
+  }
+
   function sheet({ title, render, onClose, className }) {
     const token = ++sheetCount;
     let historyEntry = false;
     const dialog = h("dialog", { class: "pg-sheet" + (className ? " " + className : ""), "aria-label": title });
-    const close = () => { if (dialog.open) dialog.close(); };
+    const close = () => { openSheets.delete(token); if (dialog.open) dialog.close(); };
     const body = h("div", { class: "pg-sheet-body" });
     dialog.append(
       h("div", { class: "pg-sheet-head" },
@@ -90,7 +105,12 @@
         iconButton("x", "Close", { onclick: close })),
       body);
     // A click on the dialog element itself is a click on the backdrop.
-    dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) { close(); return; }
+      // A link to another screen: go there in place of the sheet's history entry.
+      const link = e.target instanceof Element ? e.target.closest("a[href^='#/']") : null;
+      if (link && !link.target) { e.preventDefault(); close(); go(link.getAttribute("href").slice(1)); }
+    });
     // Back closes the top sheet only: when a sheet opened from this one closes, the
     // history lands on our own entry again, and that's no reason to close.
     const onPop = () => {
@@ -100,6 +120,7 @@
     };
     const onRoute = () => { historyEntry = false; close(); };
     dialog.addEventListener("close", () => {
+      openSheets.delete(token);     // closed with Escape: close() above never ran
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("hashchange", onRoute);
       dialog.remove();
@@ -109,10 +130,12 @@
     document.body.append(dialog);
     dialog.showModal();
     try {
-      history.pushState({ pgSheet: token }, "");
+      if (staleEntry()) history.replaceState({ pgSheet: token }, "");
+      else history.pushState({ pgSheet: token }, "");
       historyEntry = true;
       window.addEventListener("popstate", onPop);
     } catch (err) { /* history unavailable: the close button still works */ }
+    openSheets.add(token);
     window.addEventListener("hashchange", onRoute);
     try {
       render(body, close);
@@ -250,12 +273,33 @@
   }
 
   // localStorage that never throws (private windows, storage turned off).
+  // Redrawing a list throws its buttons away, and the keyboard or screen-reader
+  // focus with them. Call this before the redraw and the function it returns
+  // after: focus goes back to the control with the same data-focus (or
+  // aria-label) as the one that had it.
+  function holdFocus(root) {
+    const el = document.activeElement;
+    if (!el || el === document.body || !root.contains(el)) return () => {};
+    const keyOf = (node) => node.getAttribute("data-focus") || node.getAttribute("aria-label");
+    const key = keyOf(el);
+    const tag = el.tagName;
+    if (!key) return () => {};
+    return () => {
+      if (root.contains(document.activeElement)) return;
+      const next = [...root.querySelectorAll(tag)].find((node) => keyOf(node) === key && !node.disabled);
+      if (next) next.focus({ preventScroll: true });
+    };
+  }
+
   const storage = {
     get(key, fallback = null) {
       try { const v = localStorage.getItem("pubgolf." + key); return v === null ? fallback : v; } catch (e) { return fallback; }
     },
     set(key, value) {
       try { localStorage.setItem("pubgolf." + key, value); } catch (e) { /* not saved; fine */ }
+    },
+    remove(key) {
+      try { localStorage.removeItem("pubgolf." + key); } catch (e) { /* nothing to remove */ }
     },
   };
 
@@ -398,7 +442,7 @@
   App.util = {
     icon, button, iconButton, sheet, menu, toPar, signed, scoreName, scoreTone, ordinal, plural, formatDay, today, ago,
     distance, walkMinutes, initials, avatar, debounce, storage, copyText, share, vibrate, empty, notice, stepper,
-    segmented, onEvents, sectionFor, MINUS,
+    segmented, onEvents, sectionFor, go, holdFocus, MINUS,
   };
   start();
 })();

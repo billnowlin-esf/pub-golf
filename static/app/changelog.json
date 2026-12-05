@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.3.1",
+    "date": "2026-12-05",
+    "changes": [
+      "A score tapped just before the app is closed or reloaded is no longer lost: it is kept on the phone and sent the next time the app opens.",
+      "Saving a note no longer changes the score. Before, a note saved on a phone that hadn't caught up could wipe a score entered on another phone.",
+      "The Back button works as expected after one sheet opens another, and after creating a game.",
+      "The map can no longer slow the rest of the app down when OpenStreetMap is slow or unreachable. Map tiles stop at zoom 18 and are enlarged past that, and a tile that fails is tried once more.",
+      "Limits that can't be worked around by adding and removing: 300 games, and the per-game limits on holes, players and penalties now count removed ones too. A score is at least 1.",
+      "Phones on iOS 16.0 and 16.1 now show the live-game and winner cards properly. Small buttons are easier to hit, keyboard focus stays where it was after a score changes, and a few colours have more contrast."
+    ]
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-05",
     "changes": [

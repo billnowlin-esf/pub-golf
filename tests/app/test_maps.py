@@ -85,7 +85,8 @@ def test_tile_range_covers_chicago():
 
 @pytest.mark.parametrize("path", [
     f"/api/map/tiles/8/{X >> 4}/{Y >> 4}.png",          # zoom too low
-    f"/api/map/tiles/20/{X << 8}/{Y << 8}.png",         # zoom too high
+    f"/api/map/tiles/19/{X << 7}/{Y << 7}.png",         # zoom too high
+    f"/api/map/tiles/{Z}/{X}/\u00b2.png",                # "²".isdigit() is true, int("²") raises
     f"/api/map/tiles/{Z}/0/0.png",                      # far outside Chicago
     f"/api/map/tiles/{Z}/{maps.tile_range(Z)[1] + 1}/{Y}.png",   # one tile east of the box
     f"/api/map/tiles/{Z}/{X}/{maps.tile_range(Z)[2] - 1}.png",   # one tile north of the box
@@ -133,18 +134,65 @@ def test_tile_cache_is_bounded(monkeypatch):
     assert maps._tiles.size == maps.TILE_CACHE_SIZE
 
 
-def test_tile_upstream_failure(user_client, monkeypatch):
+def test_tile_upstream_failure_pauses_then_tries_again(user_client, monkeypatch, isolated):
     calls = fake_fetch(monkeypatch, OSError("connection refused"))
     for _ in range(3):
         r = user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png")
         assert r.status_code == 502
         assert r.headers["cache-control"] == "no-store"
         assert r.json() == {"detail": "map tiles are unavailable right now"}
-    assert len(calls) == 3  # failures are not cached
+    assert len(calls) == 1  # a dead upstream is asked once, then left alone for a while
+    isolated["now"] += maps.PAUSE_SECONDS + 1
+    assert user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png").status_code == 502
+    assert len(calls) == 2  # failures are not cached
     rows = map_events(user_client)
     assert len(rows) == 1  # throttled
     assert rows[0]["event"] == "map_upstream_failed" and rows[0]["level"] == "warning"
     assert json.loads(rows[0]["detail"]) == {"service": "tiles", "error": "OSError"}
+
+
+def test_one_missing_tile_does_not_pause_the_rest(user_client, monkeypatch):
+    missing = maps.urllib.error.HTTPError("https://tile.openstreetmap.org/x", 404, "Not Found", None, None)
+    calls = fake_fetch(monkeypatch, missing)
+    assert user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png").status_code == 502
+    fake = fake_fetch(monkeypatch, PNG)
+    assert user_client.get(f"/api/map/tiles/{Z}/{X + 1}/{Y}.png").status_code == 200
+    assert len(calls) == 1 and len(fake) == 1
+
+
+def test_tile_fetches_are_limited_at_once_and_per_hour(user_client, monkeypatch):
+    calls = fake_fetch(monkeypatch, PNG)
+    # Every upstream slot is taken (a slow OpenStreetMap): answer "busy" quickly, not hang.
+    monkeypatch.setattr(maps, "TILE_SLOT_WAIT_SECONDS", 0.01)
+    for _ in range(maps.TILE_FETCHES_AT_ONCE):
+        assert maps._tile_slots.acquire(blocking=False)
+    try:
+        r = user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png")
+        assert r.status_code == 503 and r.headers["cache-control"] == "no-store"
+    finally:
+        for _ in range(maps.TILE_FETCHES_AT_ONCE):
+            maps._tile_slots.release()
+    assert calls == []
+    # The hourly budget: cached tiles stay free, new ones are refused once it is spent.
+    monkeypatch.setattr(maps, "_tile_budget", maps._Budget(2, 3600))
+    assert user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png").status_code == 200
+    assert user_client.get(f"/api/map/tiles/{Z}/{X + 1}/{Y}.png").status_code == 200
+    assert user_client.get(f"/api/map/tiles/{Z}/{X}/{Y + 1}.png").status_code == 503
+    assert user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png").status_code == 200  # from the cache
+    assert len(calls) == 2
+
+
+def test_budget_forgets_old_takes(isolated):
+    budget = maps._Budget(2, 60)
+    assert budget.take() and budget.take() and not budget.take()
+    isolated["now"] += 61
+    assert budget.take()
+
+
+def test_oversized_tile_is_refused(user_client, monkeypatch):
+    fake_fetch(monkeypatch, PNG + b"\0" * maps.MAX_TILE_BYTES)
+    assert user_client.get(f"/api/map/tiles/{Z}/{X}/{Y}.png").status_code == 502
+    assert len(maps._tiles) == 0
 
 
 def test_tile_that_is_not_a_png_is_refused(user_client, monkeypatch):
@@ -233,14 +281,32 @@ def test_search_input_validation(user_client, monkeypatch, q):
     assert calls == []
 
 
-def test_search_upstream_failure(user_client, monkeypatch):
+def test_search_answers_busy_instead_of_queueing(user_client, monkeypatch):
+    calls = fake_fetch(monkeypatch, b"[]")
+    for _ in range(maps.SEARCH_WAITERS):
+        assert maps._search_waiters.acquire(blocking=False)
+    try:
+        r = user_client.get("/api/map/search", params={"q": "busy bar"})
+        assert r.status_code == 503 and r.headers["cache-control"] == "no-store"
+    finally:
+        for _ in range(maps.SEARCH_WAITERS):
+            maps._search_waiters.release()
+    assert calls == [] and map_events(user_client) == []
+    assert user_client.get("/api/map/search", params={"q": "busy bar"}).status_code == 200
+
+
+def test_search_upstream_failure(user_client, monkeypatch, isolated):
     fake_fetch(monkeypatch, TimeoutError("timed out"))
     r = user_client.get("/api/map/search", params={"q": "secret pub name"})
     assert r.status_code == 502
     assert r.headers["cache-control"] == "no-store"
     assert r.json() == {"detail": "map search is unavailable right now"}
-    fake_fetch(monkeypatch, b"not json")
+    late = fake_fetch(monkeypatch, b"not json")
     assert user_client.get("/api/map/search", params={"q": "secret pub name"}).status_code == 502
+    assert late == []  # still paused after the timeout: the upstream is left alone
+    isolated["now"] += maps.PAUSE_SECONDS + 1
+    assert user_client.get("/api/map/search", params={"q": "secret pub name"}).status_code == 502
+    assert len(late) == 1
     rows = map_events(user_client)
     assert len(rows) == 1
     assert json.loads(rows[0]["detail"]) == {"service": "search", "error": "TimeoutError"}
@@ -261,7 +327,8 @@ def test_user_agent_names_the_app_and_version(monkeypatch):
             return False
 
         def read(self, n):
-            return PNG
+            self.reads = getattr(self, "reads", 0) + 1
+            return PNG if self.reads == 1 else b""
 
     def fake_urlopen(req, timeout):
         seen["ua"] = req.get_header("User-agent")

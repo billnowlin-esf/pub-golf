@@ -41,7 +41,7 @@ html.pg-fading-colors, html.pg-fading-colors *, html.pg-fading-colors *::before,
   --pg-bg: #f7f0e3;
   --pg-surface-2: #f1e7d5;
   --pg-line: #e3d6bf;
-  --pg-accent: #a94a14;
+  --pg-accent: #9f4512;
   --pg-accent-ink: #ffffff;
   --pg-accent-soft: #f6e0c8;
   --pg-chrome: #6b3410;
@@ -68,7 +68,7 @@ html.pg-fading-colors, html.pg-fading-colors *, html.pg-fading-colors *::before,
   --pg-bg: #f4f0f6;
   --pg-surface-2: #ece5f0;
   --pg-line: #dcd2e2;
-  --pg-accent: #b84a00;
+  --pg-accent: #a34200;
   --pg-accent-ink: #ffffff;
   --pg-accent-soft: #fbe3cf;
   --pg-chrome: #2e1648;

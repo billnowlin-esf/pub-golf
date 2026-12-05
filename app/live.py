@@ -139,12 +139,19 @@ def current_theme(conn: sqlite3.Connection) -> str:
     return row["value"] if row else "none"
 
 
-def _sign_in_and_hello(request: Request) -> dict:
+def _check_signed_in(request: Request) -> None:
     """Check the session on a short-lived connection: a stream must not hold
     a database connection open for minutes."""
     conn = db.connect(get_state(request).settings.db_path)
     try:
         current_user(request, conn)  # raises 401
+    finally:
+        conn.close()
+
+
+def _hello(db_path) -> dict:
+    conn = db.connect(db_path)
+    try:
         return {"type": "hello", "theme": current_theme(conn), "at": int(time.time())}
     finally:
         conn.close()
@@ -154,9 +161,12 @@ def _frame(data: str) -> str:
     return f"data: {data}\n\n"
 
 
-async def _events(hub: Hub, hello: dict) -> AsyncIterator[str]:
+async def _events(hub: Hub, db_path) -> AsyncIterator[str]:
+    # Subscribe first, then read the theme for the hello: a theme change in
+    # between is then announced twice rather than missed.
     sub = hub.subscribe(asyncio.get_running_loop())
     try:
+        hello = await run_in_threadpool(_hello, db_path)
         yield _frame(json.dumps(hello, separators=(",", ":")))
         started = last_beat = time.monotonic()
         while True:
@@ -185,9 +195,9 @@ async def _events(hub: Hub, hello: dict) -> AsyncIterator[str]:
 # GET stays for anything else that wants to listen (curl, EventSource).
 @router.api_route("", methods=["GET", "POST"])
 async def stream(request: Request) -> StreamingResponse:
-    hello = await run_in_threadpool(_sign_in_and_hello, request)
+    await run_in_threadpool(_check_signed_in, request)
     return StreamingResponse(
-        _events(hub_for(request), hello),
+        _events(hub_for(request), get_state(request).settings.db_path),
         media_type="text/event-stream",
         # no-store keeps the service worker from trying to cache a stream;
         # X-Accel-Buffering asks proxies not to hold events back.

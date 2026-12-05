@@ -39,10 +39,15 @@ router = APIRouter(prefix="/api/games", tags=["games"])
 UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 GAME_ID = Path(pattern=UUID_PATTERN)
 
+MAX_GAMES = 300
 MAX_HOLES = 36
 MAX_PLAYERS = 60
 MAX_RULES = 40
 MAX_PENALTIES_PER_PLAYER = 200
+# Removed rows stay in the database (soft delete). Adding and removing over and
+# over must not grow a game without end, so removed rows count too, up to this
+# many times the limit.
+CHURN = 4
 
 Id = Annotated[str, StringConstraints(pattern=UUID_PATTERN)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -52,7 +57,8 @@ Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 PlayDate = Annotated[str, StringConstraints(pattern=r"^(\d{4}-\d{2}-\d{2})?$")]
-Strokes = Annotated[int, Field(ge=0, le=99)]
+Strokes = Annotated[int, Field(ge=1, le=99)]
+UserId = Annotated[int, Field(ge=1, le=2**31 - 1)]
 PenaltyStrokes = Annotated[int, Field(ge=-50, le=50)]
 
 
@@ -72,7 +78,7 @@ class HoleIn(BaseModel):
 class PlayerIn(BaseModel):
     id: Id
     name: PlayerName
-    user_id: int | None = Field(default=None, ge=1)
+    user_id: UserId | None = None
 
 
 class RuleIn(BaseModel):
@@ -149,7 +155,9 @@ class RuleDelete(BaseModel):
 
 
 class ScoreSet(BaseModel):
-    """strokes null clears the score. note left out (or null) keeps the note."""
+    """strokes null clears the score; strokes left out keeps it (a note on its
+    own must not touch a score another phone may have changed). note left out
+    (or null) keeps the note."""
     type: Literal["score.set"]
     player_id: Id
     hole_id: Id
@@ -266,8 +274,10 @@ def _summary(doc: dict) -> dict:
 @router.get("")
 def list_games(user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(get_db)) -> dict:
     ids = [r["id"] for r in conn.execute(
-        "SELECT id FROM games WHERE deleted_at IS NULL ORDER BY created_at DESC, id LIMIT 300")]
-    return {"games": [_summary(game_document(conn, game_id)) for game_id in ids]}
+        "SELECT id FROM games WHERE deleted_at IS NULL ORDER BY created_at DESC, id LIMIT ?", (MAX_GAMES,))]
+    # A game deleted between the two reads has no document any more: leave it out.
+    docs = (game_document(conn, game_id) for game_id in ids)
+    return {"games": [_summary(doc) for doc in docs if doc is not None]}
 
 
 @router.get("/{game_id}")
@@ -298,9 +308,15 @@ def _existing_user(conn: sqlite3.Connection, user_id: int | None) -> int | None:
     return user_id if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone() else None
 
 
-def _count(conn: sqlite3.Connection, table: str, game_id: str) -> int:
-    return conn.execute(f"SELECT COUNT(*) FROM {table} WHERE game_id = ? AND deleted_at IS NULL",
-                        (game_id,)).fetchone()[0]
+def _room_for(conn: sqlite3.Connection, table: str, game_id: str, limit: int, full: str) -> None:
+    """Refuse a new row when the game already has `limit` of them, or has had
+    CHURN times that many counting the removed ones."""
+    kept, ever = conn.execute(f"SELECT COALESCE(SUM(deleted_at IS NULL), 0), COUNT(*) FROM {table} "
+                              "WHERE game_id = ?", (game_id,)).fetchone()
+    if kept >= limit:
+        raise FinalRefusal(422, full)
+    if ever >= limit * CHURN:
+        raise FinalRefusal(422, "too much has been added to and removed from this game; start a new one")
 
 
 def _next_position(conn: sqlite3.Connection, table: str, game_id: str) -> int:
@@ -356,6 +372,8 @@ def _insert_rule(conn: sqlite3.Connection, game_id: str, rule: RuleIn, position:
 
 
 def _apply_create(conn, game_id, op: GameCreate, user, now):
+    if conn.execute("SELECT COUNT(*) FROM games WHERE deleted_at IS NULL").fetchone()[0] >= MAX_GAMES:
+        raise FinalRefusal(422, f"there are already {MAX_GAMES} games; delete an old one first")
     conn.execute(
         "INSERT INTO games (id, title, status, play_date, notes, forfeit, caddie, rev, created_by, created_at, "
         "updated_at) VALUES (?, ?, 'planned', ?, ?, ?, ?, 0, ?, ?, ?)",
@@ -409,8 +427,7 @@ def _apply_hole_put(conn, game, op: HolePut, user, now):
     hole = op.hole
     existing = _owned(conn, "game_holes", hole.id, game["id"], "hole")
     if existing is None:
-        if _count(conn, "game_holes", game["id"]) >= MAX_HOLES:
-            raise FinalRefusal(422, f"a course can have at most {MAX_HOLES} holes")
+        _room_for(conn, "game_holes", game["id"], MAX_HOLES, f"a course can have at most {MAX_HOLES} holes")
         _insert_hole(conn, game["id"], hole, _next_position(conn, "game_holes", game["id"]))
         event = "hole_added"
     else:
@@ -451,8 +468,8 @@ def _apply_player_put(conn, game, op: PlayerPut, user, now):
     existing = _owned(conn, "game_players", player.id, game["id"], "player")
     linked = _existing_user(conn, player.user_id)
     if existing is None:
-        if _count(conn, "game_players", game["id"]) >= MAX_PLAYERS:
-            raise FinalRefusal(422, f"a game can have at most {MAX_PLAYERS} players")
+        _room_for(conn, "game_players", game["id"], MAX_PLAYERS,
+                  f"a game can have at most {MAX_PLAYERS} players")
         _insert_player(conn, game["id"], player, _next_position(conn, "game_players", game["id"]), now)
         return "player_added", {"player": player.name, "linked": linked is not None}
     conn.execute("UPDATE game_players SET name = ?, user_id = ? WHERE id = ?", (player.name, linked, player.id))
@@ -471,8 +488,8 @@ def _apply_rule_put(conn, game, op: RulePut, user, now):
     rule = op.rule
     existing = _owned(conn, "game_rules", rule.id, game["id"], "penalty rule")
     if existing is None:
-        if _count(conn, "game_rules", game["id"]) >= MAX_RULES:
-            raise FinalRefusal(422, f"a game can have at most {MAX_RULES} hazards and penalties")
+        _room_for(conn, "game_rules", game["id"], MAX_RULES,
+                  f"a game can have at most {MAX_RULES} hazards and penalties")
         _insert_rule(conn, game["id"], rule, _next_position(conn, "game_rules", game["id"]))
         event = "rule_added"
     else:
@@ -492,16 +509,22 @@ def _apply_rule_delete(conn, game, op: RuleDelete, user, now):
 def _apply_score(conn, game, op: ScoreSet, user, now):
     player = _in_game(conn, "game_players", op.player_id, game["id"], "player")
     hole = _in_game(conn, "game_holes", op.hole_id, game["id"], "hole")
+    keep_strokes = "strokes" not in op.model_fields_set
+    if keep_strokes and op.note is None:
+        return None  # nothing to change
     conn.execute(
         "INSERT INTO game_scores (game_id, player_id, hole_id, strokes, note, updated_by, updated_at) "
         "VALUES (?, ?, ?, ?, COALESCE(?, ''), ?, ?) "
-        "ON CONFLICT(player_id, hole_id) DO UPDATE SET strokes = excluded.strokes, "
+        "ON CONFLICT(player_id, hole_id) DO UPDATE SET "
+        "strokes = CASE WHEN ? THEN game_scores.strokes ELSE excluded.strokes END, "
         "note = COALESCE(?, game_scores.note), updated_by = excluded.updated_by, updated_at = excluded.updated_at",
-        (game["id"], op.player_id, op.hole_id, op.strokes, op.note, user["id"], now, op.note))
+        (game["id"], op.player_id, op.hole_id, op.strokes, op.note, user["id"], now, int(keep_strokes), op.note))
     detail = {"player": player["name"], "hole": _hole_number(conn, game["id"], op.hole_id),
               "bar": hole["bar_name"], "par": hole["par"]}
     if op.note:
         detail["note"] = op.note
+    if keep_strokes:
+        return "score_noted", detail
     if op.strokes is None:
         return "score_cleared", detail
     return "score_set", {**detail, "strokes": op.strokes}
@@ -513,9 +536,9 @@ def _apply_penalty_add(conn, game, op: PenaltyAdd, user, now):
     existing = _owned(conn, "game_penalties", op.id, game["id"], "penalty")
     if existing is not None:
         return None  # the same penalty arriving twice
-    count = conn.execute("SELECT COUNT(*) FROM game_penalties WHERE player_id = ? AND deleted_at IS NULL",
-                         (op.player_id,)).fetchone()[0]
-    if count >= MAX_PENALTIES_PER_PLAYER:
+    kept, ever = conn.execute("SELECT COALESCE(SUM(deleted_at IS NULL), 0), COUNT(*) FROM game_penalties "
+                              "WHERE player_id = ?", (op.player_id,)).fetchone()
+    if kept >= MAX_PENALTIES_PER_PLAYER or ever >= MAX_PENALTIES_PER_PLAYER * CHURN:
         raise FinalRefusal(422, "that player already has the maximum number of penalties")
     conn.execute(
         "INSERT INTO game_penalties (id, game_id, player_id, hole_id, label, strokes, note, created_by, created_at) "
