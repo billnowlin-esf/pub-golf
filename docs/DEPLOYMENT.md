@@ -5,6 +5,7 @@ environment, each with its own volume and its own secrets. `<slug>` below is
 the `slug` in `app.json`; it names the database file on the volume.
 
 - [Set up a service, step by step](#set-up-a-service-step-by-step)
+- [Branches and environments](#branches-and-environments): `staging` → `main`, merge commits only
 - [Where the settings live](#where-the-settings-live)
 - [Service settings](#service-settings-set-on-every-environments-service) and [variables](#variables-per-environment)
 - [First admin](#first-admin-bootstrap), [`TRUSTED_PROXIES`](#trusted_proxies-leave-it-empty-until-the-range-is-known), [drift check](#drift-check), [Admin > Logs](#admin--logs)
@@ -15,9 +16,11 @@ the `slug` in `app.json`; it names the database file on the volume.
 ### 1. Create the service
 
 1. In Railway, create a project and deploy from the app's GitHub repository.
-2. In the service's settings, set the source branch to **`main`** with
-   automatic deploys on. Every push to `main` deploys. Don't also press
-   Deploy or Redeploy after a push: that restarts the service a second time.
+2. In the service's settings, set the source branch to the environment's
+   branch (**`staging`** for staging, **`main`** for production; see
+   [Branches and environments](#branches-and-environments)) with automatic
+   deploys on. Every push to that branch deploys. Don't also press Deploy or
+   Redeploy after a push: that restarts the service a second time.
 
 ### 2. Service settings
 
@@ -83,7 +86,7 @@ lists the optional ones.
 1. In the service's networking settings, generate a public domain. If Railway
    asks for a port, use the one in the deploy log line `Uvicorn running on
    http://0.0.0.0:<port>`.
-2. Deploy by pushing to `main`, or wait for the first automatic deploy.
+2. Deploy by pushing to the environment's branch, or wait for the first automatic deploy.
 3. Open `https://<your-domain>/health/live`: it should return
    `{"status":"live"}`. Then `/health/ready`: `{"status":"ready","version":"..."}`.
 
@@ -132,13 +135,37 @@ The `Procfile` is a fallback: Railpack uses its `web` line as the start command
 if the service doesn't set one. The drift check still requires the start
 command to be set explicitly on the service.
 
-## Environments and services
+## Branches and environments
 
-| Environment  | Deploys from                            | Volume     | Notes |
-|--------------|-----------------------------------------|------------|-------|
-| `testing`    | **`main`**, automatically on every push | own volume | `ENABLE_TEST_RESET=1` here only |
-| `staging`    | your choice                             | own volume | |
-| `production` | your choice                             | own volume | API docs (`/api/docs`) are disabled |
+Each Railway environment follows its own branch, and changes move one way:
+
+```
+feature branch --PR--> staging --PR--> main
+                          |              |
+                 staging environment   production environment
+```
+
+| Branch    | Railway environment | `APP_ENV`    | Notes |
+|-----------|---------------------|--------------|-------|
+| `staging` | `staging`           | `staging`    | Pull requests land here first. Check them on the staging deployment |
+| `main`    | `production`        | `production` | What users get. API docs (`/api/docs`) are disabled |
+| (optional) | `testing`          | `testing`    | The only place `ENABLE_TEST_RESET` and `LOG_PROXY_PEERS` are allowed |
+
+`APP_ENV` names the environment, and the drift check expects it to match the
+Railway environment's name. An app with a single deployment can run it as
+`testing` from `main` until it has real users.
+
+- **Open pull requests into `staging`.** Once the change works on the staging
+  deployment, open a pull request from `staging` into `main`.
+- **Merge with "Create a merge commit", never squash or rebase.** Squashing a
+  `staging` → `main` pull request gives `main` a commit that `staging` doesn't
+  have, so the next one shows old changes again and can conflict. Squashing
+  or rebasing also drops the merge commit that records the template as
+  merged, so template updates stop merging cleanly. The repository's settings
+  (General → Pull Requests) can turn squash and rebase merging off.
+- **An urgent fix for production** goes in a pull request into `main`; then
+  merge `main` back into `staging` so the branches don't drift.
+- CI runs on every push to `staging` and `main` and on every pull request.
 
 Never share secrets or volumes between environments.
 
@@ -314,9 +341,10 @@ New features must record their events here too.
 - **The old release stops before the new one migrates.** Railway enforces
   this for services with a volume (expect a few seconds of downtime per
   deploy). The writer lock is the second guard.
-- **No manual deploy after a push to `main`.** The push already deploys
-  testing. A manual deploy restarts it mid-test. Saving variable changes on
-  testing also redeploys it, so make those changes between test runs.
+- **No manual deploy after a push.** A push to `staging` or `main` already
+  deploys that environment, and a manual deploy restarts it a second time.
+  Saving variable changes also redeploys, so make those changes between test
+  runs.
 
 ## Settings verification checklist
 
@@ -330,8 +358,8 @@ settings are stored:
    `<slug>.db` is present there.
 3. Confirm no memory limit has been added.
 4. Run `export --env <env>` and commit the snapshot.
-5. Redeploy (on testing, by pushing to `main` rather than deploying manually)
-   and verify:
+5. Redeploy (by pushing to the environment's branch rather than deploying
+   manually) and verify:
    - `GET /health/live` returns 200 right away
    - `GET /health/ready` returns 200 with the expected `version`
    - the previous deployment's logs end with `final encrypted backup written`

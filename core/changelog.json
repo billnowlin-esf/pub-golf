@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.0.1",
+    "date": "2026-12-05",
+    "changes": [
+      "CI also runs on pushes to the staging branch.",
+      "Docs describe the staging -> main flow: one Railway environment per branch, pull requests into staging first, merge commits only (squash or rebase merges break the staging -> main flow and drop the template merge record)."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-05",
     "changes": [
