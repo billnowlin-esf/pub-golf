@@ -4,6 +4,8 @@
 /* List rows */
 .pg-bar-games { font-size: .86rem; white-space: nowrap; }
 .pg-bar-none { margin: 0; text-align: center; color: var(--pg-muted); }
+.pg-bar-none p { margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.pg-bar-none .pg-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 /* Map view */
 .pg-bars-map { --pg-map-height: min(50dvh, 26rem); }
@@ -18,6 +20,7 @@
 .pg-bar-find .pg-btn { flex: none; }
 .pg-bar-results:empty { display: none; }
 .pg-bar-results .pg-pick { max-height: 14rem; }
+.pg-bar-results .pg-hint + .pg-pick { margin-top: .4rem; }
 .pg-bar-results .pg-pick .pg-icon { color: var(--pg-accent); }
 .pg-bar-results .pg-pick .pg-grow { overflow-wrap: anywhere; }
 .pg-bar-pick-map { --pg-map-height: 14rem; }

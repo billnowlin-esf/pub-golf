@@ -8,7 +8,9 @@ are 'self'), so map tiles and place search go through these routes:
   relay), kept in a small in-memory LRU cache.
 * GET /api/map/search?q=...           Nominatim search inside the Chicago box,
   one upstream request at a time and at least 1.1 s apart (Nominatim's usage
-  policy), with results cached in memory.
+  policy), with results cached in memory. Nominatim matches a place's exact
+  name, so a search that finds nothing is tried again in a few simpler forms
+  (see _simpler), and the answer says which form matched.
 
 Both identify the app to OpenStreetMap with a User-Agent of "<slug>/<version>".
 Upstream failures answer 502 and write one throttled warning to the event log.
@@ -69,6 +71,15 @@ SEARCH_LOCK_WAIT_SECONDS = 4
 SEARCH_WAITERS = 3             # searches that may queue for the upstream at once
 SEARCH_LIMIT = 6
 QUERY_MIN, QUERY_MAX = 2, 80
+SEARCH_FALLBACKS = 3           # simpler forms of a search to try when it finds nothing
+FALLBACK_MIN = 3               # the shortest simpler form worth sending
+
+# Words that say what kind of place it is rather than name it. OpenStreetMap
+# often has the place under a name without them: "Landmark Movie Theater" is
+# "Landmark Century Cinema" there.
+KIND_WORDS = frozenset(
+    "the a an and of at in on bar bars pub tavern taproom saloon lounge club grill "
+    "restaurant cafe inn movie movies theater theatre cinema chicago".split())
 
 # Indirections so tests can replace the clock, the sleep and the network.
 _now = time.monotonic
@@ -323,6 +334,43 @@ def _to_result(item: dict) -> dict | None:
     return {"name": name[:120], "address": address[:160], "lat": lat, "lng": lng}
 
 
+def _simpler(text: str) -> list[str]:
+    """Simpler searches to try, in order, when `text` finds nothing.
+
+    "Name, address" becomes the address, then the name: an address is found
+    even when the name is unknown. A name loses the words that only say what
+    kind of place it is, then its last words one at a time, so "Landmark
+    Movie Theater" becomes "Landmark" and "Red line slammer" becomes
+    "Red line".
+    """
+    seen = {_normalise(text)}
+    out: list[str] = []
+
+    def names(words: list[str]) -> list[str]:
+        return [w for w in words if re.sub(r"\W", "", w).lower() not in KIND_WORDS]
+
+    def add(candidate: str) -> None:
+        candidate = candidate.strip(" ,")
+        key = _normalise(candidate)
+        # A form with nothing but kind words left ("the bar") would match half the city.
+        if len(candidate) >= FALLBACK_MIN and key not in seen and names(candidate.split()):
+            seen.add(key)
+            out.append(candidate)
+
+    name, _, rest = text.partition(",")
+    if rest.strip():
+        add(rest)
+        add(name)
+    words = name.split()
+    named = names(words)
+    if len(named) < len(words):
+        add(" ".join(named))
+    base = named or words
+    for n in range(len(base) - 1, 0, -1):
+        add(" ".join(base[:n]))
+    return out[:SEARCH_FALLBACKS]
+
+
 def _search_url(q: str) -> str:
     params = {
         "q": q, "format": "jsonv2", "addressdetails": 1, "limit": SEARCH_LIMIT,
@@ -368,15 +416,22 @@ def search(request: Request, q: str = "", user: sqlite3.Row = Depends(current_us
     text = re.sub(r"\s+", " ", q).strip()
     if not QUERY_MIN <= len(text) <= QUERY_MAX:
         raise HTTPException(status_code=422, detail=f"search text must be {QUERY_MIN}-{QUERY_MAX} characters")
-    results = _searches.get(_normalise(text))
-    if results is None:
-        if _now() < _paused_until["search"]:
-            return _upstream_error("map search is unavailable right now")
-        try:
-            results = _search_upstream(text)
-        except _Busy:
-            return _upstream_error("map search is busy; try again in a moment", 503)
-        except Exception as err:  # noqa: BLE001 - any upstream problem is a 502
-            _failed(request, user, "search", err)
-            return _upstream_error("map search is unavailable right now")
-    return JSONResponse({"results": results}, headers={"Cache-Control": "no-store"})
+    # "matched" is the form of the search that found the results: the text
+    # itself, or one of its simpler forms when the text found nothing.
+    matched, results = text, []
+    for attempt in [text, *_simpler(text)]:
+        results = _searches.get(_normalise(attempt))
+        if results is None:
+            if _now() < _paused_until["search"]:
+                return _upstream_error("map search is unavailable right now")
+            try:
+                results = _search_upstream(attempt)
+            except _Busy:
+                return _upstream_error("map search is busy; try again in a moment", 503)
+            except Exception as err:  # noqa: BLE001 - any upstream problem is a 502
+                _failed(request, user, "search", err)
+                return _upstream_error("map search is unavailable right now")
+        if results:
+            matched = attempt
+            break
+    return JSONResponse({"results": results, "matched": matched}, headers={"Cache-Control": "no-store"})

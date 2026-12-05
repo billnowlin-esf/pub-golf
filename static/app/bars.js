@@ -84,13 +84,15 @@
             : "No location yet. Find it above, tap the map, or use your location.";
         }
 
+        // quiet: the search the sheet runs by itself when it opens with a name.
+        // It says nothing when it can't be made.
         let searching = false;
-        async function find() {
-          const q = findInput.value.trim();
+        async function find({ quiet = false } = {}) {
+          const q = findInput.value.trim().replace(/\s+/g, " ");
           if (searching) return;
           Core.clear(results);
           if (q.length < 2) {
-            results.append(h("p", { class: "pg-hint" }, "Type at least two letters to search."));
+            if (!quiet) results.append(h("p", { class: "pg-hint" }, "Type at least two letters to search."));
             return;
           }
           searching = true;
@@ -101,8 +103,15 @@
             Core.clear(results);
             const found = (data && data.results) || [];
             if (!found.length) {
-              results.append(h("p", { class: "pg-hint" }, "Nothing found in Chicago. Try the street address."));
+              results.append(h("p", { class: "pg-hint" }, `Nothing in Chicago is called “${q}” on the map. `
+                + "Search for its street address or a place next to it, or tap the map below to put the pin there yourself."));
               return;
+            }
+            // The server tries simpler forms of a search that finds nothing, and says which one matched.
+            const matched = String((data && data.matched) || q);
+            if (fold(matched) !== fold(q)) {
+              results.append(h("p", { class: "pg-hint" },
+                `Nothing is called “${q}” on the map. Closest, for “${matched}”:`));
             }
             const list = h("ul", { class: "pg-pick" });
             for (const place of found) {
@@ -121,7 +130,8 @@
             }
             results.append(list);
           } catch (err) {
-            Core.clear(results).append(U.notice(ui.errorMessage(err), "warn"));
+            Core.clear(results);
+            if (!quiet) results.append(U.notice(ui.errorMessage(err), "warn"));
           } finally {
             searching = false;
             findButton.disabled = false;
@@ -187,6 +197,8 @@
           if (point) picker.setView(point);
         });
         if (!editing && !nameInput.value) nameInput.focus();
+        // Opened with a name already typed (from Setup, or from the list's search): look it up now.
+        if (!editing && !point && nameInput.value.trim() && navigator.onLine !== false) find({ quiet: true });
       },
     });
   }
@@ -234,7 +246,12 @@
         ? bars.filter((bar) => { const text = fold(`${bar.name} ${bar.address}`); return words.every((w) => text.includes(w)); })
         : bars;
       if (!shown.length) {
-        out.append(h("p", { class: "pg-card pg-bar-none" }, `No bars match “${filter.trim()}”.`));
+        // This box only searches the crew's own list. Adding a bar is where the map is searched.
+        const typed = filter.trim().replace(/\s+/g, " ");
+        out.append(h("div", { class: "pg-card pg-bar-none" },
+          h("p", {}, `“${typed}” isn't in your crew's bars yet.`),
+          U.button(`Add “${typed.slice(0, 80)}”`, { kind: "primary", icon: "plus",
+            onclick: () => edit(null, { name: typed.slice(0, 80) }) })));
         return;
       }
       out.append(h("section", { class: "pg-card pg-card-flush" },

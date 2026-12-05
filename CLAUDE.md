@@ -56,7 +56,9 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   - `bars.py`, `crew.py`, `settings.py`: the bar directory, people and
     activity, the shared theme.
   - `live.py`: the stream that tells open phones something changed.
-  - `maps.py`: the OpenStreetMap tile and search proxy, with caches.
+  - `maps.py`: the OpenStreetMap tile and search proxy, with caches. A
+    search that finds nothing is retried in up to three simpler forms
+    (`_simpler`), and the answer says which form matched.
   - `schema.py`: the tables. Ids are client-chosen UUIDs and rows are
     soft-deleted.
 - **Client (`static/app/`):**
@@ -240,6 +242,11 @@ These are dashboard jobs; remind the owner rather than working around them.
   share the thread pool with scoring. Only a few OpenStreetMap requests run
   at once, the rest answer 503 quickly, and there is an hourly tile budget.
   Map tiles also count toward each phone's API rate limit.
+- **Place search matches a place's exact name in OpenStreetMap.** That is
+  why `maps.py` retries with simpler forms. Searches go out one at a time,
+  1.1 seconds apart, so a search that finds nothing can take about five
+  seconds. Some holes aren't places at all ("Red Line Slammer"): the bar
+  sheet lets people tap the map to place the pin.
 - **The live stream (`/api/live`) is opened with POST. Keep it that way.**
   - Service workers from before 0.4.1 answer every GET under `/api/`
     themselves. A stream held open through one keeps it busy, so a new

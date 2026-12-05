@@ -230,11 +230,12 @@ def test_search_maps_nominatim_results(user_client, monkeypatch):
     r = user_client.get("/api/map/search", params={"q": "  Lincoln   Ave bars "})
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
-    assert r.json() == {"results": [
+    assert r.json() == {"matched": "Lincoln Ave bars", "results": [
         {"name": "Delilah's", "address": "2771 N Lincoln Ave", "lat": 41.9314, "lng": -87.6835},
         {"name": "3855 N Lincoln Ave", "address": "North Center, Chicago, Cook County", "lat": 41.9516, "lng": -87.6794},
         {"name": "The Loop", "address": "Chicago, Cook County, Illinois", "lat": 41.88, "lng": -87.63},
     ]}
+    assert len(calls) == 1
     url = urllib.parse.urlsplit(calls[0])
     assert f"{url.scheme}://{url.netloc}{url.path}" == "https://nominatim.openstreetmap.org/search"
     params = dict(urllib.parse.parse_qsl(url.query))
@@ -263,15 +264,97 @@ def test_search_is_cached_by_normalised_query(user_client, monkeypatch, isolated
 
 def test_search_requests_are_spaced(user_client, monkeypatch, isolated):
     calls = fake_fetch(monkeypatch, b"[]")
-    for q in ("first bar", "second bar", "third bar"):
-        assert user_client.get("/api/map/search", params={"q": q}).json() == {"results": []}
+    for q in ("first", "second", "third"):   # one word has no simpler form to try
+        assert user_client.get("/api/map/search", params={"q": q}).json() == {"results": [], "matched": q}
     assert len(calls) == 3
     assert len(isolated["slept"]) == 2
     assert all(s == pytest.approx(maps.SEARCH_SPACING_SECONDS) for s in isolated["slept"])
     # Enough time has passed: no wait.
     isolated["now"] += 5
-    user_client.get("/api/map/search", params={"q": "fourth bar"})
+    user_client.get("/api/map/search", params={"q": "fourth"})
     assert len(isolated["slept"]) == 2
+
+
+def answers(monkeypatch, found):
+    """A fake Nominatim: `found` maps a search (lower case) to its results; anything else finds nothing."""
+    asked = []
+
+    def _fetch(url):
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["q"]
+        asked.append(q)
+        return json.dumps(found.get(q.lower(), [])).encode()
+
+    monkeypatch.setattr(maps, "_fetch", _fetch)
+    return asked
+
+
+CINEMA = {"lat": "41.9334", "lon": "-87.6459", "name": "Landmark Century Cinema",
+          "display_name": "Landmark Century Cinema, 2828, North Clark Street, Chicago",
+          "address": {"house_number": "2828", "road": "North Clark Street", "city": "Chicago"}}
+STATION = {"lat": "41.9399", "lon": "-87.6532", "name": "Belmont Red/Brown/Purple Line Station",
+           "display_name": "Belmont Red/Brown/Purple Line Station, West Belmont Avenue, Chicago",
+           "address": {"road": "West Belmont Avenue", "city": "Chicago"}}
+
+
+def test_simpler_forms_of_a_search():
+    # Kind-of-place words go first, then the last words one at a time.
+    assert maps._simpler("Landmark Movie Theater") == ["Landmark"]
+    assert maps._simpler("Red line slammer") == ["Red line", "Red"]
+    # "Name, address": the address, then the name, then the name made simpler.
+    assert maps._simpler("Landmark Movie Theater, 2828 N Clark St") == [
+        "2828 N Clark St", "Landmark Movie Theater", "Landmark"]
+    # Nothing simpler to try, or only words that would match half the city.
+    assert maps._simpler("Hopsmith") == []
+    assert maps._simpler("The Bar") == []
+    assert maps._simpler("Burwood Tap, Chicago") == ["Burwood Tap", "Burwood"]
+    # Never more than SEARCH_FALLBACKS.
+    assert len(maps._simpler("one two three four five six seven")) == maps.SEARCH_FALLBACKS
+
+
+def test_search_that_finds_nothing_tries_simpler_forms(user_client, monkeypatch, isolated):
+    # OpenStreetMap has the cinema under another name, and no "slammer" at all.
+    asked = answers(monkeypatch, {"landmark": [CINEMA], "red line": [STATION]})
+    r = user_client.get("/api/map/search", params={"q": "Landmark Movie Theater"})
+    assert r.status_code == 200
+    assert r.json()["matched"] == "Landmark"
+    assert [p["name"] for p in r.json()["results"]] == ["Landmark Century Cinema"]
+    assert asked == ["Landmark Movie Theater", "Landmark"]
+    # The second request waited its turn like any other.
+    assert isolated["slept"] == [pytest.approx(maps.SEARCH_SPACING_SECONDS)]
+
+    r = user_client.get("/api/map/search", params={"q": "Red line slammer"})
+    assert r.json()["matched"] == "Red line" and r.json()["results"][0]["name"].startswith("Belmont")
+    assert asked[2:] == ["Red line slammer", "Red line"]
+
+    # Asked again, every step comes from the cache.
+    again = user_client.get("/api/map/search", params={"q": "landmark  movie theater"}).json()
+    assert again["matched"] == "landmark" and again["results"][0]["name"] == "Landmark Century Cinema"
+    assert len(asked) == 4
+
+
+def test_search_with_an_address_falls_back_to_the_address(user_client, monkeypatch):
+    address = {"lat": "41.9333", "lon": "-87.6451", "name": "",
+               "display_name": "2828, North Clark Street, Chicago",
+               "address": {"house_number": "2828", "road": "North Clark Street", "city": "Chicago"}}
+    asked = answers(monkeypatch, {"2828 n clark st": [address]})
+    r = user_client.get("/api/map/search", params={"q": "Landmark Movie Theater, 2828 N Clark St"})
+    assert r.json()["matched"] == "2828 N Clark St"
+    assert r.json()["results"][0]["name"] == "2828 N Clark St"
+    assert asked == ["Landmark Movie Theater, 2828 N Clark St", "2828 N Clark St"]
+
+
+def test_search_gives_up_after_a_few_simpler_forms(user_client, monkeypatch):
+    asked = answers(monkeypatch, {})
+    r = user_client.get("/api/map/search", params={"q": "one two three four five six seven"})
+    assert r.json() == {"results": [], "matched": "one two three four five six seven"}
+    assert len(asked) == 1 + maps.SEARCH_FALLBACKS
+
+
+def test_a_search_that_finds_something_is_not_made_simpler(user_client, monkeypatch):
+    asked = answers(monkeypatch, {"landmark movie theater": [CINEMA], "landmark": [STATION]})
+    r = user_client.get("/api/map/search", params={"q": "Landmark Movie Theater"})
+    assert r.json()["matched"] == "Landmark Movie Theater" and len(r.json()["results"]) == 1
+    assert asked == ["Landmark Movie Theater"]
 
 
 @pytest.mark.parametrize("q", ["", " ", "a", "  b  ", "x" * 81])
