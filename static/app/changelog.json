@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.3",
+    "date": "2026-12-05",
+    "changes": [
+      "Template 1.0.3: up to 60 new accounts per hour can be created from one address (was 10), so a group can sign up together at the first bar."
+    ]
+  },
+  {
     "version": "0.2.2",
     "date": "2026-12-05",
     "changes": [

@@ -23,7 +23,9 @@ class Limit:
 # Tuned for a group of friends who may share one pub Wi-Fi IP address.
 LOGIN_PER_IP = Limit(30, 300)
 LOGIN_PER_USER = Limit(10, 900)
-REGISTER_PER_IP = Limit(10, 3600)
+# A whole group may sign up in the same hour from one address. Until
+# TRUSTED_PROXIES is set, every visitor shares the proxy's address too.
+REGISTER_PER_IP = Limit(60, 3600)
 API_PER_IP = Limit(600, 60)
 API_PER_USER = Limit(300, 60)
 TEST_RESET_PER_IP = Limit(30, 60)

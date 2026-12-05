@@ -16,7 +16,7 @@ are versioned by core/template_version.py instead, so merging the template
 into an app never conflicts here.
 """
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 MIN_CLIENT_BUILD = "0.1.0"
 
 
