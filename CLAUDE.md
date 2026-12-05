@@ -10,7 +10,7 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   play. It is built on `billnowlin-esf/pwa-template`, which is the git remote
   `template`. The app version is in `app/version.py`; the template version is
   in `core/template_version.py`.
-- **The first playable version is on `staging` (0.4.x):**
+- **The first playable version (0.4.x) is on `staging` and in production:**
   - **Games:** plan a game (course, players, penalties), start it, score it,
     finish it. Past games stay as scorecards, and a new game can copy an old
     one's course and players.
@@ -131,9 +131,9 @@ The owner has also said:
 - **There is no testing environment.** `ENABLE_TEST_RESET` and
   `LOG_PROXY_PEERS` are refused unless `APP_ENV=testing`, so neither can be
   used yet.
-- **`main` lags behind.** It still holds the first backend scaffold (0.1.1),
-  so production serves the app only after the first pull request from
-  `staging` into `main`.
+- **Production runs the app.** The first pull request from `staging` into
+  `main` was merged at 0.4.1, and production upgraded from the 0.1.1 scaffold
+  on its own. `main` only moves by pull requests from `staging`.
 - **The owner is claimed on staging.** The owner registered an account and
   used Admin setup.
 - **Railway shared variables are per environment.** Staging can't reference
@@ -181,18 +181,9 @@ The owner has also said:
 
 These are dashboard jobs; remind the owner rather than working around them.
 
-- **Before the first `staging` → `main` merge, set
-  `ADMIN_BOOTSTRAP_PASSWORD` on production** (16+ characters, its own value).
-  - With no admin in the database and no bootstrap password, this code exits
-    at startup on a deployed environment. The 0.1.1 code on `main` had no way
-    to make an admin, so production has none.
-  - After the deploy: register on production, claim the owner in Admin setup,
-    then remove the variable.
-  - Checked locally: a 0.1.1 database upgrades cleanly and its accounts can
-    still sign in. Everyone is signed out once, because the session cookie
-    has a new name.
-- `APP_ENV=production` looks set on production already. `/api/docs` answers
-  404 there, which the code does only in production. Confirm in the dashboard.
+- **On production:** register, claim the owner in Admin setup, then remove
+  `ADMIN_BOOTSTRAP_PASSWORD`. Production started on 0.4.1, so the variable is
+  set there. Whether the owner has been claimed is not confirmed.
 - Remove `ADMIN_BOOTSTRAP_PASSWORD` from staging. The owner is claimed, and
   Admin > Logs warns until it's removed.
 - No Railway settings snapshot is committed yet, so the snapshot test skips.
