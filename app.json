@@ -2,16 +2,33 @@
   "name": "Pub Golf",
   "short_name": "Pub Golf",
   "slug": "pubgolf",
-  "description": "Keep score at pub golf.",
-  "theme_color": "#1f6f43",
-  "background_color": "#ffffff",
+  "description": "Plan a pub golf round and keep score while you play.",
+  "theme_color": "#1b5e3a",
+  "background_color": "#f4f2ec",
   "is_template": false,
   "client": {
     "scripts": [
-      "/app/home.js"
+      "/app/vendor/leaflet/leaflet.js",
+      "/app/util.js",
+      "/app/theme.js",
+      "/app/live.js",
+      "/app/store.js",
+      "/app/qr.js",
+      "/app/map.js",
+      "/app/home.js",
+      "/app/game.js",
+      "/app/setup.js",
+      "/app/bars.js",
+      "/app/crew.js",
+      "/app/settings.js"
     ],
     "styles": [
-      "/app/app.css"
+      "/app/vendor/leaflet/leaflet.css",
+      "/app/map.css",
+      "/app/app.css",
+      "/app/seasons.css",
+      "/app/bars.css",
+      "/app/crew.css"
     ]
   }
 }

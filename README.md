@@ -1,10 +1,26 @@
 # Pub Golf
 
-Keep score at pub golf.
+Plan a pub golf round and keep score while you play.
+
+- **Games:** set up a course (bars, drinks, pars), a player list and the
+  penalties, then start. Past games stay as scorecards, and a new game can
+  copy an old one.
+- **Scoring:** anyone signed in can score for anyone. Strokes are sips and the
+  lowest total against par wins. Scores entered with no signal are kept on the
+  phone and sent later. Other phones update on their own.
+- **Bars:** a shared list with a map of Chicago.
+- **Crew:** an invite link and QR code, and a log of who changed what.
+- **Looks:** light, dark or follow the phone, plus a festive theme shared by
+  everyone.
 
 Built on the [PWA template](docs/TEMPLATE.md) (its version is in `core/template_version.py`):
 a FastAPI backend with SQLite on a Railway volume and a no-build vanilla JS
 client that works offline.
+
+Map tiles and bar search come from [OpenStreetMap](https://www.openstreetmap.org/copyright)
+through the app's own server (`app/maps.py`), so phones only ever talk to this
+app. [Leaflet](https://leafletjs.com) draws the map and is vendored in
+`static/app/vendor/leaflet/`.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt

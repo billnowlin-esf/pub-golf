@@ -6,19 +6,63 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
 
 ## Where things stand
 
-- Pub Golf is a PWA for keeping score at pub golf. It is built on
-  `billnowlin-esf/pwa-template`, which is the git remote `template`. The app
-  version is in `app/version.py`; the template version is in
-  `core/template_version.py`.
-- **There are no game features yet.**
-  - `static/app/home.js` is a placeholder home screen.
-  - `app/schema.py` and `app/routes.py` are empty.
+- Pub Golf is a PWA for planning a pub golf round and keeping score while you
+  play. It is built on `billnowlin-esf/pwa-template`, which is the git remote
+  `template`. The app version is in `app/version.py`; the template version is
+  in `core/template_version.py`.
+- **The first playable version is on `staging` (0.3.0):**
+  - **Games:** plan a game (course, players, penalties), start it, score it,
+    finish it. Past games stay as scorecards, and a new game can copy an old
+    one's course and players.
+  - **Scoring:** strokes are sips, lowest total against par wins, ties share a
+    place. Tap + or − beside a name, or tap the name for a number pad, quick
+    penalties and a note.
+  - **Bars:** a shared directory with a Chicago map. Search and map tiles come
+    from OpenStreetMap through our own server.
+  - **Crew:** an invite link and QR code, the list of accounts, and the
+    activity log, which every signed-in user can read.
+  - **Settings:** light, dark or follow the phone, per device. One festive
+    theme shared by everyone, which changes on every open phone with a 300 ms
+    fade.
   - Sign-up, sign-in, account, admin (Logs, Users), offline queueing and
-    updates all come from the template.
-- The template's example feature (a shared list) was dropped from this app.
-  Its code in `pwa-template` (`app/example/`, `static/app/example/`,
-  `tests/app/test_example.py`) is the reference pattern for an offline-safe
-  feature.
+    updates still come from the template.
+- **What the owner decided for this version:**
+  - Players are names anyone can type. A name can be linked to an account, but
+    doesn't have to be.
+  - Any signed-in user can score for anyone, edit any game or bar, change the
+    festive theme, invite people and read the activity log.
+  - Individuals only, no teams.
+  - Penalties are a list per game. A new game starts with the four from the
+    owner's old scorecards (Get ID taken +10, Home before 10pm +5, Skip a hole
+    +4, Throw up +3). The Reddit guide's list is one tap away in Setup.
+  - Map data comes from OpenStreetMap through our server, which identifies
+    itself as `<app slug>/<version>` and sends nothing about the user.
+- **Not built yet:** teams, the guide's 30-minute timer per hole, pairing
+  drinking partners, maps outside Chicago.
+
+## Where the app code is
+
+- **Server (`app/`):**
+  - `games.py`: a game is one document. Every change is a small "op" posted to
+    `POST /api/games/{id}/ops`.
+  - `scoring.py`: standings.
+  - `bars.py`, `crew.py`, `settings.py`: the bar directory, people and
+    activity, the shared theme.
+  - `live.py`: the stream that tells open phones something changed.
+  - `maps.py`: the OpenStreetMap tile and search proxy, with caches.
+  - `schema.py`: the tables. Ids are client-chosen UUIDs and rows are
+    soft-deleted.
+- **Client (`static/app/`):**
+  - `util.js` (`App.util`): buttons, bottom sheets, menus, steppers.
+  - `store.js` (`App.store`): the data layer. What a screen shows is the
+    server's copy plus the changes still waiting in the outbox.
+  - `live.js`, `theme.js`: the live stream; appearance and festive themes.
+  - Screens: `home.js`, `game.js` with `setup.js`, `bars.js`, `crew.js`,
+    `settings.js`. `map.js` wraps Leaflet, which is vendored in `vendor/`.
+  - `app.css` holds the design tokens (`--pg-*`) and shared pieces (`.pg-*`);
+    `seasons.css` holds the festive palettes.
+- **Tests:** `tests/app/`. The template's example feature (a shared list) is
+  not in this app, so the browser check skips its four example steps.
 
 ## The owner's rules
 
@@ -88,6 +132,9 @@ The owner has also said:
 - **Railway shared variables are per environment.** Staging can't reference
   production's values, and secrets must not be shared anyway. Each
   environment has its own.
+- **The map needs no key or variable.** The server fetches from
+  `tile.openstreetmap.org` and `nominatim.openstreetmap.org`, so it must be
+  able to reach them.
 - **Railway's edge:**
   - It redirects HTTP to HTTPS with a 301, which turns a POST into a GET.
   - It always sends `X-Forwarded-Proto: https`.
@@ -102,25 +149,13 @@ The owner has also said:
 
 ## Waiting on the owner (ask before building)
 
-1. **Game rules.** These questions went to the owner and are not answered yet:
-   1. Do players make their own accounts, or does an organiser add names?
-   2. Who enters scores: each player, or one scorekeeper?
-   3. Do people play as individuals or in teams?
-   4. Penalties and bonuses: a fixed list, or set per game?
-2. **A proposed first version (not approved yet):**
-   - A course: an ordered list of holes (pubs and drinks), each with a par.
-   - A game started from a course, which players join with a short code.
-   - A scorecard per player: strokes per hole, plus penalties and bonuses.
-   - A live leaderboard.
-   - Score entry goes through the outbox so it works offline. Every action
-     goes in the event log.
-3. **Rate limits will block groups. Fix this before real games.**
+1. **Rate limits can still block a group. Fix this before a big game.**
    - `TRUSTED_PROXIES` is empty, so the app sees every request as coming from
      Railway's proxy. The per-IP limits in `core/ratelimit.py` then act as
      one limit shared by all players:
-     - sign-up: 10 per hour
+     - sign-up: 60 per hour (raised from 10 in template 1.0.3)
      - sign-in: 30 per 5 minutes
-     - API: 600 per minute
+     - API: 600 per minute. Scores, map tiles and live reconnects all count.
    - Even with the proxy range known, players on the same pub Wi-Fi share one
      IP.
    - The procedure for finding the proxy range (docs/DEPLOYMENT.md →
@@ -128,6 +163,14 @@ The owner has also said:
      owner was asked whether to allow it on staging and hasn't answered.
    - Any fix is a template change: `core/ratelimit.py`, `core/clientip.py`,
      `core/config.py`.
+2. **The service worker should leave streams alone.** It answers every GET
+   under `/api/` itself. A stream held open through it keeps the old worker
+   busy, so a new version can't take over until the stream ends. The app
+   avoids this by opening `/api/live` with POST. The cleaner fix is in the
+   template (`core/templates/sw.js`: skip requests that ask for
+   `text/event-stream`). It has been suggested to the owner, not made.
+3. **What to build next.** Teams, the hole timer and partner pairing are not
+   decided. Ask before building them.
 
 ## Things the owner still has to do
 
@@ -148,13 +191,36 @@ These are dashboard jobs; remind the owner rather than working around them.
     Only `Core` and `App` may be globals, and a test enforces it.
   - No inline scripts, inline `style` attributes or `eval`: the CSP blocks
     them.
-  - Element IDs in app files never start with `core-`.
+  - Element IDs in app files never start with `core-`. A template test also
+    reads every `id: "..."` in the client files and fails on a repeat, so
+    don't write literal ids in app scripts.
+  - `Core.h` flattens arrays of children. `element.append(array)` does not:
+    spread it.
 - **Offline writes:**
   - The client picks the id (a UUID) and sends the write through
     `Core.outbox`.
   - The server uses `require_fence` and `check_and_advance`.
   - A change that can never succeed raises `FinalRefusal`.
-  - The example feature shows the whole pattern.
+  - `app/games.py` and `static/app/store.js` show the whole pattern.
+- **Game changes exist twice.** The server applies an op in `app/games.py`.
+  The client applies the same op to its own copy in `applyOp`
+  (`static/app/store.js`), so the screen changes at once and offline.
+  `standings` in `store.js` mirrors `app/scoring.py` the same way. Change
+  both sides together.
+- **The bottom tab bar is the template's `#core-nav`,** restyled in
+  `static/app/app.css`.
+  - A new tab needs a route with `nav`, an icon at
+    `static/app/icons/nav-<name>.svg`, and its rules beside the other tabs in
+    `app.css`.
+  - `sectionFor` in `util.js` decides which tab is lit.
+  - Don't give `.core-header` a `backdrop-filter`. The fixed tab bar sits
+    inside it and would be trapped.
+- **The live stream (`/api/live`) is opened with POST,** so the service
+  worker doesn't handle it (see "Waiting on the owner", item 2). Don't change
+  it to GET or `EventSource`.
+- **The browser check (`tests/e2e/run.js`) expects parts of the template's
+  shell:** a link named "Account" in `#core-nav`, no nav links when signed
+  out, the home screen at `#/`, and no console errors or warnings at all.
 - **Browser tests (Playwright strict mode):**
   - Scope selectors, for example `#core-nav a` or `.core-list li`.
   - The router replaces the view on each screen change. Sign-in and register
@@ -162,5 +228,8 @@ These are dashboard jobs; remind the owner rather than working around them.
     a form.
 - **Tests read the app name** from `core.identity.load()`. Never hard-code
   "pubgolf".
+- **Map tests never call OpenStreetMap.** `tests/app/test_maps.py` replaces
+  `maps._fetch` for every test. Keep it that way: OpenStreetMap's usage
+  policy forbids bulk requests.
 - **One process only:** never add `--workers`, and never scale above one
   replica. SQLite allows one writer.

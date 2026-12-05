@@ -6,4 +6,6 @@ Put routes under /api/<feature>. /api/auth, /api/account, /api/admin,
 pattern for an offline-safe write (client id, fence, final refusals).
 """
 
-ROUTERS: list = []
+from . import bars, crew, games, live, maps, settings
+
+ROUTERS: list = [games.router, bars.router, crew.router, settings.router, live.router, maps.router]

@@ -1,0 +1,24 @@
+/* The Bars screen (static/app/bars.js). Shared pieces are in app.css; only
+ * what this screen needs on top lives here. Classes start with pg-bar. */
+
+/* List rows */
+.pg-bar-games { font-size: .86rem; white-space: nowrap; }
+.pg-bar-none { margin: 0; text-align: center; color: var(--pg-muted); }
+
+/* Map view */
+.pg-bars-map { --pg-map-height: min(50dvh, 26rem); }
+.pg-bar-detail { display: grid; gap: .75rem; }
+.pg-bar-detail .pg-row-main strong { font-size: 1.08rem; }
+.pg-bar-detail a.pg-btn { color: var(--pg-text); }
+
+/* The add/edit sheet */
+.pg-bar-find { display: flex; gap: .5rem; align-items: center; }
+.pg-bar-sheet .core-field { min-width: 0; }
+.pg-bar-find input { flex: 1 1 0; min-width: 0; width: 0; }
+.pg-bar-find .pg-btn { flex: none; }
+.pg-bar-results:empty { display: none; }
+.pg-bar-results .pg-pick { max-height: 14rem; }
+.pg-bar-results .pg-pick .pg-icon { color: var(--pg-accent); }
+.pg-bar-results .pg-pick .pg-grow { overflow-wrap: anywhere; }
+.pg-bar-pick-map { --pg-map-height: 14rem; }
+.pg-bar-save-row { justify-content: space-between; }
