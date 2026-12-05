@@ -13,6 +13,13 @@ scripts/install-hooks.sh        # once per clone
 .venv/bin/python -m pytest
 ```
 
+## Branches
+
+Changes go feature branch → pull request into **`staging`** → check on the
+staging deployment → pull request from `staging` into **`main`**. Each branch
+deploys its own Railway environment on every push. Merge with a merge commit,
+never squash or rebase ([why](docs/DEPLOYMENT.md#branches-and-environments)).
+
 - [docs/TEMPLATE.md](docs/TEMPLATE.md): how the app is laid out, where your code goes, the
   rules for every change, and how to pull template updates.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): setting up Railway.

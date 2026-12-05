@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.1",
+    "date": "2026-12-05",
+    "changes": [
+      "Template 1.0.1: CI also runs on the staging branch; the docs describe the staging -> main flow (pull requests into staging first, merge commits only)."
+    ]
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-05",
     "changes": [

@@ -51,6 +51,7 @@ scripts/install-hooks.sh
 .venv/bin/python -m pytest
 git add -A && git commit -m "Start My App from the PWA template"
 git push -u origin main
+git push origin main:staging       # if the app has a staging environment
 ```
 
 `new_app.py` writes `app.json` and the app's version and changelog, draws
@@ -64,8 +65,11 @@ database. Don't change it once the app is deployed.
 
 ## Pull in template updates
 
+Do it on a branch and open a pull request into `staging`, like any change:
+
 ```sh
 git fetch template
+git switch -c template-update origin/staging
 git merge --no-commit template/main
 # bump VERSION in app/version.py, add an entry to static/app/changelog.json
 # (e.g. "Template 1.2.0: ...", taken from core/changelog.json)
@@ -199,7 +203,7 @@ sign-up, admin setup, Admin > Logs and Users, account basics, both update
 paths, and (while the example feature exists) offline queueing, a server
 restart, and a refused change. GitHub Actions (`.github/workflows/ci.yml`)
 runs the version check, pytest, a syntax check of every script, and the
-browser check on every push to `main` and every pull request.
+browser check on every push to `staging` or `main` and every pull request.
 
 Put app tests in `tests/app/`. The fixtures in `tests/conftest.py`
 (`client`, `make_client`) and the helpers in `tests/helpers.py` (`register`,
@@ -215,4 +219,6 @@ Put app tests in `tests/app/`. The fixtures in `tests/conftest.py`
 - One process only: never add `--workers`, and never scale replicas.
 - Never commit secrets. `.env.example` lists the variable names, and
   [DEPLOYMENT.md](DEPLOYMENT.md) says where the values go.
-- Every push to `main` deploys to testing. Don't also deploy manually.
+- Every push to `staging` or `main` deploys that environment. Don't also
+  deploy manually. Merge pull requests with a merge commit, never squash or
+  rebase ([why](DEPLOYMENT.md#branches-and-environments)).

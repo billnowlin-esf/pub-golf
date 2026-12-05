@@ -1,9 +1,9 @@
-# Template-owned. Runs on every push to main and every pull request.
+# Template-owned. Runs on every push to staging or main and every pull request.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [staging, main]
   pull_request:
 
 permissions:
