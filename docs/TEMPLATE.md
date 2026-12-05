@@ -26,7 +26,7 @@ and your app changes its own.
 | `static/core/` (client) | `app/` (version, schema, routes, features) |
 | `scripts/`, `.githooks/`, `.github/` | `static/app/` (screens, styles, icons, changelog) |
 | `tests/` except `tests/app/`, `tests/helpers.py` (shared helpers) | `tests/app/` |
-| `docs/`, `requirements*.txt`, `Procfile`, `railway.json`, `.python-version` | `README.md` |
+| `docs/`, `requirements*.txt`, `Procfile`, `railway.json`, `.python-version` | `README.md`, `CLAUDE.md` (notes for AI agents, if any) |
 
 If an app needs a core change, make it in `pwa-template`, release it, and merge
 it into the app. A local edit to a core file works, but it conflicts with the

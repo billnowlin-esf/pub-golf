@@ -99,6 +99,28 @@ redirects plain HTTP to HTTPS at its edge. The app adds
 visit, and its session cookie is `Secure` and `__Host-` prefixed, so it is
 never sent over plain HTTP. Always share the `https://` address.
 
+**Custom domain (recommended before real users arrive):**
+
+1. In the service's **Settings → Public Networking**, click **+ Custom Domain**
+   and enter the address, such as `app.example.com`. Choose the same port as
+   above.
+2. Railway shows two DNS records, a CNAME and a TXT. Add both at your DNS
+   provider exactly as shown; the domain won't verify with only the CNAME.
+   Most providers want the name without your domain on the end: for
+   `app.example.com`, the CNAME's name is `app`.
+3. Wait for the green check next to the domain in Railway. DNS changes can take
+   up to 48 hours to spread, and the certificate usually follows within an
+   hour of that.
+
+A custom domain is a new origin: sign-ins, the installed app and offline
+queues on the `up.railway.app` address don't carry over. Choose it before
+people start using the app, then share only that address. Shared
+`up.railway.app` addresses have no reputation of their own, so Chrome may warn
+that a sign-in page there looks deceptive. A domain you own avoids that. Each
+environment's service needs its own domain (for example
+`staging.app.example.com`), and Railway's plans limit how many each service
+can have.
+
 ### 6. Claim the owner account
 
 There is no built-in admin account, and the bootstrap password is not a
