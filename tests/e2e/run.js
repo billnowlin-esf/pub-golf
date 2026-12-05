@@ -133,6 +133,8 @@ async function serverItems(page) {
 
     await step('register, service worker takes control', async () => {
       await alice.getByRole('link', { name: 'Create one' }).click();
+      // Wait for the register screen: the sign-in screen has a Username field too.
+      await alice.getByRole('heading', { name: 'Create an account' }).waitFor();
       await alice.getByLabel('Username').fill('alice');
       await alice.getByLabel('Display name (optional)').fill('Alice');
       await alice.getByLabel('Password', { exact: true }).fill('alice password 1');
@@ -206,6 +208,7 @@ async function serverItems(page) {
 
     await step('a second user registers without admin rights', async () => {
       await bob.goto(BASE + '/#/register');
+      await bob.getByRole('heading', { name: 'Create an account' }).waitFor();
       await bob.getByLabel('Username').fill('bob');
       await bob.getByLabel('Password', { exact: true }).fill('bob password 12');
       await bob.getByRole('button', { name: 'Create account' }).click();
@@ -250,6 +253,7 @@ async function serverItems(page) {
       await bob.getByRole('button', { name: 'Sign out everywhere' }).click();
       await bob.getByRole('dialog').getByRole('button', { name: 'Sign out everywhere' }).click();
       await bob.waitForURL(/#\/sign-in$/);
+      await bob.getByRole('heading', { name: `Sign in to ${APP.name}` }).waitFor();
       await bob.getByLabel('Username').fill('bob');
       await bob.getByLabel('Password').fill('bob password 34');
       await bob.getByRole('button', { name: 'Sign in' }).click();
