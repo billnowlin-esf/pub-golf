@@ -1,14 +1,122 @@
-# Deploying Pub Golf on Railway
+# Deploying to Railway
+
+Every app built on this template deploys the same way: one Railway service per
+environment, each with its own volume and its own secrets. `<slug>` below is
+the `slug` in `app.json`; it names the database file on the volume.
+
+- [Set up a service, step by step](#set-up-a-service-step-by-step)
+- [Branches and environments](#branches-and-environments): `staging` → `main`, merge commits only
+- [Where the settings live](#where-the-settings-live)
+- [Service settings](#service-settings-set-on-every-environments-service) and [variables](#variables-per-environment)
+- [First admin](#first-admin-bootstrap), [`TRUSTED_PROXIES`](#trusted_proxies-leave-it-empty-until-the-range-is-known), [drift check](#drift-check), [Admin > Logs](#admin--logs)
+- [Verification checklist](#settings-verification-checklist), [backup and restore](#backup-and-restore)
+
+## Set up a service, step by step
+
+### 1. Create the service
+
+1. In Railway, create a project and deploy from the app's GitHub repository.
+2. In the service's settings, set the source branch to the environment's
+   branch (**`staging`** for staging, **`main`** for production; see
+   [Branches and environments](#branches-and-environments)) with automatic
+   deploys on. Every push to that branch deploys. Don't also press Deploy or
+   Redeploy after a push: that restarts the service a second time.
+
+### 2. Service settings
+
+| Setting              | Value |
+|----------------------|-------|
+| Builder              | Railpack |
+| Start command        | `uvicorn app.main:app --no-proxy-headers --host 0.0.0.0 --port ${PORT:-8080}` |
+| Health check path    | `/health/live` |
+| Health check timeout | `300` |
+| Restart policy       | On failure, max 5 retries |
+| Replicas             | 1 |
+| Pre-deploy command   | none (migrations run when the app starts) |
+
+Don't add a memory limit, and don't set `RAILPACK_PYTHON_VERSION`: the
+Python version comes from `.python-version`.
+
+### 3. Volume
+
+Attach a volume to the service and mount it at **`/data`**. The app finds it
+through `RAILWAY_VOLUME_MOUNT_PATH`, which Railway sets, and keeps the
+database (`<slug>.db`), its encrypted backup and a lock file there.
+
+- Don't mount it at `/app`: that's where Railpack puts the code.
+- Don't set `DATA_DIR`. It would override the volume path.
+- If the app logs `no persistent volume`, the volume isn't attached.
+
+### 4. Variables
+
+Generate the three keys. Either command prints fresh values:
+
+```sh
+python3 scripts/generate_keys.py          # prints all three
+openssl rand -base64 32 | tr '+/' '-_'    # one key per run
+```
+
+Then add these service variables:
+
+| Variable | Value | Notes |
+|----------|-------|-------|
+| `APP_ENV` | `staging` or `production` | `staging` on the environment that deploys from `staging`, `production` on the one that deploys from `main`. Required: on Railway the app won't start without it |
+| `SESSION_SIGNING_KEY` | generated | Changing it signs everyone out |
+| `FIELD_ENCRYPTION_KEY` | generated | Keep a copy in a password manager: data encrypted with it is lost without it |
+| `BACKUP_ENCRYPTION_KEY` | generated | Keep a copy too: backups can't be restored without it |
+| `ADMIN_BOOTSTRAP_PASSWORD` | 16+ characters | Lets you claim the first admin. The app won't start without it while no admin exists |
+| `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS` | `0` | Read by Railway: the old release stops before the new one starts |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15` | Read by Railway: time to write a final backup on shutdown |
+
+Optional, on a `testing` environment only (the app refuses them anywhere else):
+
+| Variable | Value | Notes |
+|----------|-------|-------|
+| `ENABLE_TEST_RESET` | `1` | Enables `POST /api/testing/reset`, which wipes the database |
+| `LOG_PROXY_PEERS` | `1` | Temporary: helps find the value for `TRUSTED_PROXIES` |
+
+Leave `TRUSTED_PROXIES` unset for now (see
+[below](#trusted_proxies-leave-it-empty-until-the-range-is-known)), and don't
+set `PORT` or `DATA_DIR`. Never commit any of these values, and give every
+environment its own. The [full variable reference](#variables-per-environment)
+lists the optional ones.
+
+### 5. Domain, deploy and check
+
+1. In the service's networking settings, generate a public domain. If Railway
+   asks for a port, use the one in the deploy log line `Uvicorn running on
+   http://0.0.0.0:<port>`.
+2. Deploy by pushing to the environment's branch, or wait for the first automatic deploy.
+3. Open `https://<your-domain>/health/live`: it should return
+   `{"status":"live"}`. Then `/health/ready`: `{"status":"ready","version":"..."}`.
+
+If the deployment keeps restarting, the deploy log names the problem: a
+missing variable, a missing volume, or a missing `ADMIN_BOOTSTRAP_PASSWORD`.
+
+### 6. Claim the owner account
+
+Open `https://<your-domain>/`, create an account, then open **Admin setup**
+in the menu and enter the `ADMIN_BOOTSTRAP_PASSWORD`. That account becomes
+admin and the protected owner. On staging or production, remove the variable
+afterwards. On testing, keep it: the reset endpoint deletes every account,
+including the owner. [First admin](#first-admin-bootstrap) has the details.
+
+### 7. Afterwards
+
+- **`TRUSTED_PROXIES`:** follow [the procedure below](#trusted_proxies-leave-it-empty-until-the-range-is-known).
+- **Drift check:** after any change to the service's settings, run
+  `scripts/railway_settings.py export --env <env>` and commit the snapshot.
+- **More environments:** to add staging or production, repeat these steps
+  with a new service, a new volume and new keys. Never share them between
+  environments.
 
 ## Where the settings live
 
-**Each Railway service's stored settings are the source of truth for Pub Golf.**
-
-Railway's 2026-08-20 changelog says services in projects created after
-2026-08-28 are not deployed using Config as Code. Pub Golf is a new project, so
-Railway never reads `railway.json`, and Config as Code cutoff dates (which
-Railway's own sources disagree on) don't apply here. Check the settings against
-Railway's current docs, not against a date.
+**Each Railway service's stored settings are the source of truth.** Railway's
+2026-08-20 changelog says services in projects created after 2026-08-28 are
+not deployed using Config as Code, so for a new project Railway never reads
+`railway.json`. Check the settings against Railway's current docs, not against
+a date.
 
 `railway.json` stays in the repo as the **written record** of what the settings
 should be. Two things keep the record and the services from drifting apart:
@@ -19,25 +127,48 @@ should be. Two things keep the record and the services from drifting apart:
    compares every committed export with `railway.json`. See
    [Drift check](#drift-check).
 
-We are not using `.railway/railway.ts` (Infrastructure as Code). Its documented
-fields don't cover the builder or the restart policy, so it would hold only part
-of the configuration.
+`.railway/railway.ts` (Infrastructure as Code) isn't used: its documented
+fields don't cover the builder or the restart policy, so it would hold only
+part of the configuration.
 
 The `Procfile` is a fallback: Railpack uses its `web` line as the start command
 if the service doesn't set one. The drift check still requires the start
 command to be set explicitly on the service.
 
-## Environments and services
+## Branches and environments
 
-| Environment  | Deploys from                                | Volume     | Notes |
-|--------------|---------------------------------------------|------------|-------|
-| `testing`    | **`main`**, automatically on every push     | own volume | `ENABLE_TEST_RESET=1` here only |
-| `staging`    | not decided yet                             | own volume | |
-| `production` | not decided yet                             | own volume | API docs (`/api/docs`) are disabled |
+Each Railway environment follows its own branch, and changes move one way:
 
-Testing tracks `main`, so everything merged to `main` is deployed to testing
-and tested. The repository has no `main` branch yet. Create it from the scaffold
-branch before connecting the testing service.
+```
+feature branch --PR--> staging --PR--> main
+                          |              |
+                 staging environment   production environment
+```
+
+| Branch    | Railway environment | `APP_ENV`    | Notes |
+|-----------|---------------------|--------------|-------|
+| `staging` | `staging`           | `staging`    | Pull requests land here first. Check them on the staging deployment |
+| `main`    | `production`        | `production` | What users get. API docs (`/api/docs`) are disabled |
+| (optional) | `testing`          | `testing`    | The only place `ENABLE_TEST_RESET` and `LOG_PROXY_PEERS` are allowed |
+
+`APP_ENV` names the environment, and the drift check expects it to match the
+Railway environment's name. It must be one of `testing`, `staging` or
+`production`: on Railway the app refuses to start if it's unset or anything
+else. The environment that deploys from `main` is always `production`, even
+before the app has real users. An app with a single deployment can run it as
+`testing` from `main` until it has real users.
+
+- **Open pull requests into `staging`.** Once the change works on the staging
+  deployment, open a pull request from `staging` into `main`.
+- **Merge with "Create a merge commit", never squash or rebase.** Squashing a
+  `staging` → `main` pull request gives `main` a commit that `staging` doesn't
+  have, so the next one shows old changes again and can conflict. Squashing
+  or rebasing also drops the merge commit that records the template as
+  merged, so template updates stop merging cleanly. The repository's settings
+  (General → Pull Requests) can turn squash and rebase merging off.
+- **An urgent fix for production** goes in a pull request into `main`; then
+  merge `main` back into `staging` so the branches don't drift.
+- CI runs on every push to `staging` and `main` and on every pull request.
 
 Never share secrets or volumes between environments.
 
@@ -51,7 +182,7 @@ Never share secrets or volumes between environments.
 | Health check path     | `/health/live`                                                                     |
 | Health check timeout  | 300 seconds                                                                        |
 | Replicas              | 1 (Railway does not allow replicas on a service with a volume)                     |
-| Volume                | One volume, mounted at e.g. `/data`. The app finds it through `RAILWAY_VOLUME_MOUNT_PATH`. |
+| Volume                | One volume, mounted at `/data`. The app finds it through `RAILWAY_VOLUME_MOUNT_PATH`. |
 | Python version        | From `.python-version`. Do **not** set `RAILPACK_PYTHON_VERSION`; it overrides the file. |
 | Pre-deploy command    | None. Volumes are not mounted during pre-deploy, so migrations run at app startup. |
 
@@ -69,6 +200,7 @@ and paste them into that environment's service variables. Never commit them.
 | `SESSION_SIGNING_KEY`                 | ✓ | ✓ | ✓ | **yes** | 32 bytes, base64url; unique per environment |
 | `FIELD_ENCRYPTION_KEY`                | ✓ | ✓ | ✓ | **yes** | Encrypts sensitive columns. Losing it loses that data |
 | `BACKUP_ENCRYPTION_KEY`               | ✓ | ✓ | ✓ | **yes** | Encrypts the backup file. Keep a copy outside Railway |
+| `ADMIN_BOOTSTRAP_PASSWORD`            | ✓ (keep) | until bootstrapped | until bootstrapped | **yes** | ≥ 16 chars. Required while no admin exists. See [First admin](#first-admin-bootstrap) |
 | `TRUSTED_PROXIES`                     | empty for now | empty for now | empty for now | no | See below |
 | `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS`  | `0` | `0` | `0` | no | Read by Railway. No overlap between releases |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15` | `15` | `15` | no | Read by Railway. Time to write the final backup after SIGTERM |
@@ -77,10 +209,32 @@ and paste them into that environment's service variables. Never commit them.
 | `BACKUP_INTERVAL_SECONDS`             | opt | opt | opt | no | Default 900 |
 | `SESSION_TTL_SECONDS`                 | opt | opt | opt | no | Default 30 days |
 | `LOG_LEVEL`                           | opt | opt | opt | no | Default `INFO` |
+| `LOG_RETENTION_DAYS`                  | opt | opt | opt | no | Admin > Logs keeps events this long. Default 90 |
 
 Railway sets `PORT`, `RAILWAY_VOLUME_MOUNT_PATH` and `RAILWAY_ENVIRONMENT_NAME`
-itself. There are no third-party API keys yet. When one is added, give each
-environment its own key.
+itself. When an app adds a third-party API key, give each environment its own.
+
+### First admin (bootstrap)
+
+The first admin is the **protected owner**. The database will not let anyone
+remove the owner's admin rights or delete the owner. Database triggers enforce
+this, so no endpoint can get around it. There can only ever be one owner.
+
+1. Set `ADMIN_BOOTSTRAP_PASSWORD` on the environment (16+ characters, unique
+   per environment). On testing, staging and production the app **won't
+   start** while no admin exists and this variable is unset.
+2. Create an account in the app, then open **Admin setup** (shown to
+   signed-in users while no admin exists) and enter the password. That account
+   becomes admin and owner. Without the client: `POST /api/admin/bootstrap`
+   with `{"bootstrap_password": "..."}` while signed in.
+3. Once any admin exists, the endpoint refuses (409) whatever password is
+   given. On **staging and production**, remove the variable after
+   bootstrapping. Admin > Logs shows `bootstrap_password_still_set` on every
+   start until you do, and the drift check reminds you too.
+4. On **testing**, keep the variable. The reset endpoint wipes every user
+   including the owner, so testing needs to bootstrap again after each reset.
+
+Every bootstrap attempt, successful or not, appears in Admin > Logs.
 
 ### `TRUSTED_PROXIES`: leave it empty until the range is known
 
@@ -155,6 +309,30 @@ Limits:
 You can also write a snapshot by hand from the dashboard, in the same format
 with `"source": "manual"`.
 
+## Admin > Logs
+
+Every feature records what it does in the `event_log` table, and admins read
+it in the app under **Admin > Logs** (or `GET /api/admin/logs` (newest first; filter with `category` and
+`level`, page with `before_id`)). Events are also written to the process logs.
+
+| Category   | Events |
+|------------|--------|
+| `system`   | `started` (version, migrations applied, admin status), `startup_failed`, `backup_failed`, `outdated_client_refused` |
+| `auth`     | `registered`, `login`, `login_failed`, `logout` |
+| `account`  | `password_changed`, `password_change_failed`, `signed_out_everywhere`, `account_deleted`, `account_delete_failed`, `account_delete_refused` |
+| `admin`    | `bootstrapped_owner`, `bootstrap_failed`, `bootstrap_password_still_set`, `admin_granted`, `admin_revoked`, `owner_change_refused` |
+| `security` | `rate_limited` (at most once per key every 5 minutes), `cross_origin_refused` |
+| `testing`  | `database_reset` |
+| `example`  | `item_created`, `item_updated`, `item_deleted`, `item_change_refused` (the example feature; gone once an app drops it) |
+
+IP addresses are stored encrypted with `FIELD_ENCRYPTION_KEY`. A failed login
+records the account id if the account exists, never the attempted username.
+Events older than `LOG_RETENTION_DAYS` are deleted at startup and on every
+backup interval. `GET /api/admin/stats` shows the time of the last successful
+backup and the last backup error.
+
+New features must record their events here too.
+
 ## Rules that keep SQLite safe
 
 - **One worker, one replica, one volume per service.** Two processes writing
@@ -166,9 +344,10 @@ with `"source": "manual"`.
 - **The old release stops before the new one migrates.** Railway enforces
   this for services with a volume (expect a few seconds of downtime per
   deploy). The writer lock is the second guard.
-- **No manual deploy after a push to `main`.** The push already deploys
-  testing. A manual deploy restarts it mid-test. Saving variable changes on
-  testing also redeploys it, so make those changes between test runs.
+- **No manual deploy after a push.** A push to `staging` or `main` already
+  deploys that environment, and a manual deploy restarts it a second time.
+  Saving variable changes also redeploys, so make those changes between test
+  runs.
 
 ## Settings verification checklist
 
@@ -179,11 +358,11 @@ settings are stored:
 1. Run `scripts/railway_settings.py check --env <env>`. Fix any `DRIFT`, then
    check each `UNVERIFIED` item by hand in the service's Settings.
 2. Confirm the volume is attached at the expected mount path and that
-   `pubgolf.db` is present there.
+   `<slug>.db` is present there.
 3. Confirm no memory limit has been added.
 4. Run `export --env <env>` and commit the snapshot.
-5. Redeploy (on testing, by pushing to `main` rather than deploying manually)
-   and verify:
+5. Redeploy (by pushing to the environment's branch rather than deploying
+   manually) and verify:
    - `GET /health/live` returns 200 right away
    - `GET /health/ready` returns 200 with the expected `version`
    - the previous deployment's logs end with `final encrypted backup written`
@@ -192,7 +371,7 @@ settings are stored:
 ## Backup and restore
 
 The app keeps one encrypted copy of the database at
-`$RAILWAY_VOLUME_MOUNT_PATH/backup/pubgolf.db.enc`. It is refreshed every
+`$RAILWAY_VOLUME_MOUNT_PATH/backup/<slug>.db.enc`. It is refreshed every
 `BACKUP_INTERVAL_SECONDS` and again on shutdown. The copy is on the same volume
 as the database, so it protects against corruption and bad writes but not
 against losing the volume. Download it from time to time if that matters.
@@ -200,8 +379,8 @@ against losing the volume. Download it from time to time if that matters.
 To restore:
 
 ```sh
-BACKUP_ENCRYPTION_KEY=... python3 scripts/restore_backup.py pubgolf.db.enc restored.db
+BACKUP_ENCRYPTION_KEY=... python3 scripts/restore_backup.py <slug>.db.enc restored.db
 ```
 
-Then stop the service, replace `pubgolf.db` with `restored.db`, delete any
-`pubgolf.db-wal` and `pubgolf.db-shm` files, and start the service again.
+Then stop the service, replace `<slug>.db` with `restored.db`, delete any
+`<slug>.db-wal` and `<slug>.db-shm` files, and start the service again.

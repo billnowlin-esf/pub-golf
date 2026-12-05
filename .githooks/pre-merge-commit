@@ -1,0 +1,7 @@
+#!/bin/sh
+# A merge that brings in a template update changes shipped files, so it needs
+# a version bump too. If this stops a merge, run it as:
+#   git merge --no-commit template/main
+#   (bump VERSION in app/version.py, add a static/app/changelog.json entry)
+#   git commit
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check_version.py" --staged

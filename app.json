@@ -1,0 +1,17 @@
+{
+  "name": "Pub Golf",
+  "short_name": "Pub Golf",
+  "slug": "pubgolf",
+  "description": "Keep score at pub golf.",
+  "theme_color": "#1f6f43",
+  "background_color": "#ffffff",
+  "is_template": false,
+  "client": {
+    "scripts": [
+      "/app/home.js"
+    ],
+    "styles": [
+      "/app/app.css"
+    ]
+  }
+}

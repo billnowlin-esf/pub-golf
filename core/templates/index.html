@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{APP_NAME}}</title>
+  <meta name="description" content="{{DESCRIPTION}}">
+  <meta name="theme-color" content="{{THEME_COLOR}}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/app/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/core/core.css">
+  {{APP_STYLES}}
+</head>
+<body>
+  <!-- Rendered by core/client.py. Element IDs here are reserved for the core. -->
+  <header class="core-header">
+    <a class="core-brand" href="#/">{{APP_NAME}}</a>
+    <nav id="core-nav" aria-label="Main"></nav>
+    <span id="core-status" aria-live="polite" hidden></span>
+  </header>
+  <div id="core-banner" hidden></div>
+  <main id="core-view" tabindex="-1"></main>
+  <div id="core-toasts" aria-live="polite"></div>
+  <div id="core-blocker" hidden></div>
+  <noscript>This app needs JavaScript.</noscript>
+
+  <!-- Classic scripts sharing one global scope, in this order. Core code lives on
+       the Core object, app code on the App object; don't add other globals. -->
+  <script src="/build.js"></script>
+  <script src="/core/core.js"></script>
+  <script src="/core/idb.js"></script>
+  <script src="/core/api.js"></script>
+  <script src="/core/outbox.js"></script>
+  <script src="/core/session.js"></script>
+  <script src="/core/router.js"></script>
+  <script src="/core/update.js"></script>
+  <script src="/core/ui.js"></script>
+  <script src="/core/screens-auth.js"></script>
+  <script src="/core/screens-account.js"></script>
+  <script src="/core/screens-admin.js"></script>
+  {{APP_SCRIPTS}}
+  <script src="/core/boot.js"></script>
+</body>
+</html>

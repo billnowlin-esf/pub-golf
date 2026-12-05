@@ -1,0 +1,19 @@
+[
+  {
+    "version": "1.0.1",
+    "date": "2026-12-05",
+    "changes": [
+      "CI also runs on pushes to the staging branch.",
+      "Docs describe the staging -> main flow: one Railway environment per branch, pull requests into staging first, merge commits only (squash or rebase merges break the staging -> main flow and drop the template merge record)."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-05",
+    "changes": [
+      "First release of the PWA template: FastAPI core (SQLite WAL with additive migrations, startup gate, signed sessions, Argon2id passwords, rate limits, encrypted fields and backups, event log, protected owner, per-device fence) and a no-build vanilla JS client (service worker, offline outbox, update-required screen, sign-in, account and admin screens).",
+      "App identity in app.json; app code in app/ and static/app/; template code in core/ and static/core/.",
+      "Example feature (shared list), scripts/new_app.py, scripts/make_icons.py, CI workflow and browser end-to-end check."
+    ]
+  }
+]
