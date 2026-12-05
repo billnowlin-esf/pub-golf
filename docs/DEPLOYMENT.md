@@ -60,7 +60,7 @@ Then add these service variables:
 
 | Variable | Value | Notes |
 |----------|-------|-------|
-| `APP_ENV` | `testing` | `testing`, `staging` or `production` |
+| `APP_ENV` | `staging` or `production` | `staging` on the environment that deploys from `staging`, `production` on the one that deploys from `main`. Required: on Railway the app won't start without it |
 | `SESSION_SIGNING_KEY` | generated | Changing it signs everyone out |
 | `FIELD_ENCRYPTION_KEY` | generated | Keep a copy in a password manager: data encrypted with it is lost without it |
 | `BACKUP_ENCRYPTION_KEY` | generated | Keep a copy too: backups can't be restored without it |
@@ -152,7 +152,10 @@ feature branch --PR--> staging --PR--> main
 | (optional) | `testing`          | `testing`    | The only place `ENABLE_TEST_RESET` and `LOG_PROXY_PEERS` are allowed |
 
 `APP_ENV` names the environment, and the drift check expects it to match the
-Railway environment's name. An app with a single deployment can run it as
+Railway environment's name. It must be one of `testing`, `staging` or
+`production`: on Railway the app refuses to start if it's unset or anything
+else. The environment that deploys from `main` is always `production`, even
+before the app has real users. An app with a single deployment can run it as
 `testing` from `main` until it has real users.
 
 - **Open pull requests into `staging`.** Once the change works on the staging

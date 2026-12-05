@@ -175,6 +175,12 @@ Rules the core relies on:
 
 ## Versions and updates
 
+- **Apps stay in 0.x until their first finished release.** While an app is
+  being built, bump the patch number for fixes and the minor number for new
+  features (0.1.0, 0.1.1, 0.2.0, ...). 1.0.0 is the first finished version
+  released to real users; after that, a major bump means a breaking change.
+  The template's own number (`core/template_version.py`) is separate and says
+  nothing about an app's.
 - `app/version.py` holds `VERSION` (the app release) and `MIN_CLIENT_BUILD`.
   Every shipped change bumps `VERSION`, with an entry at the top of
   `static/app/changelog.json`. The pre-commit hook and CI enforce this.
