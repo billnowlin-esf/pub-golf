@@ -100,6 +100,7 @@
     if (kind.startsWith("game.")) return `game:${gameId}`;
     if (kind === "holes.order") return `holes:${gameId}`;
     if (kind === "hole.put") return `hole:${op.hole.id}`;
+    if (kind === "hole.tab") return `tab:${op.hole_id}`;
     if (kind === "player.put") return `player:${op.player.id}`;
     if (kind === "rule.put") return `rule:${op.rule.id}`;
     if (kind === "score.set") return `score:${op.player_id}:${op.hole_id}`;
@@ -116,6 +117,10 @@
       lat: bar ? bar.lat : (same ? same.lat : null),
       lng: bar ? bar.lng : (same ? same.lng : null),
       address: bar ? bar.address : (same ? same.address : null),
+      // Editing a hole leaves its tab alone.
+      tab_cents: before && typeof before.tab_cents === "number" ? before.tab_cents : null,
+      tab_paid_by: before ? before.tab_paid_by || null : null,
+      tab_payer: before ? before.tab_payer || null : null,
     };
   }
 
@@ -172,6 +177,19 @@
         doc.holes = doc.holes.filter((h) => h.id !== op.id);
         doc.scores = doc.scores.filter((s) => s.hole_id !== op.id);
         break;
+      case "hole.tab": {
+        // A field left out keeps its value; null clears it.
+        const hole = doc.holes.find((h) => h.id === op.hole_id);
+        if (!hole) break;
+        const payer = op.paid_by ? doc.players.find((p) => p.id === op.paid_by) : null;
+        if (op.paid_by && !payer && op.paid_by !== hole.tab_paid_by) break;    // the server refuses a removed player
+        if (op.cents !== undefined) hole.tab_cents = op.cents;
+        if (op.paid_by !== undefined) {
+          hole.tab_paid_by = op.paid_by;
+          hole.tab_payer = op.paid_by ? (payer ? payer.name : hole.tab_payer || null) : null;
+        }
+        break;
+      }
       case "holes.order": {
         const known = new Set(doc.holes.map((h) => h.id));
         const wanted = [...new Set(op.ids.filter((id) => known.has(id)))];
@@ -407,6 +425,35 @@
     }
     const all = [...byId.values()].sort((a, b) => (b.created_at - a.created_at) || (a.id < b.id ? -1 : 1));
     return { games: all, offline: offline || !navigator.onLine };
+  }
+
+  // --- the tab ----------------------------------------------------------------------
+  // What each hole's drinks cost and who paid: one row per hole, the total, and
+  // what each payer has put in. A payer who was removed from the game keeps
+  // their name (tab_payer comes from the server).
+  function tabOf(doc) {
+    const names = new Map(doc.players.map((p) => [p.id, p.name]));
+    const rows = doc.holes.map((hole, i) => ({
+      hole, number: i + 1,
+      cents: typeof hole.tab_cents === "number" ? hole.tab_cents : null,
+      paid_by: hole.tab_paid_by || null,
+      payer: hole.tab_paid_by ? (names.get(hole.tab_paid_by) || hole.tab_payer || "Someone") : null,
+    }));
+    const payers = new Map();
+    let total = 0;
+    for (const row of rows) {
+      if (row.cents !== null) total += row.cents;
+      if (!row.paid_by) continue;
+      const entry = payers.get(row.paid_by) || { id: row.paid_by, name: row.payer, cents: 0, rounds: 0 };
+      entry.cents += row.cents || 0;
+      entry.rounds += 1;
+      payers.set(row.paid_by, entry);
+    }
+    return {
+      rows, total,
+      any: rows.some((row) => row.cents !== null || row.paid_by),
+      payers: [...payers.values()].sort((a, b) => (b.cents - a.cents) || (b.rounds - a.rounds) || a.name.localeCompare(b.name)),
+    };
   }
 
   // --- changing a game ---------------------------------------------------------------
@@ -728,7 +775,7 @@
 
   App.store = {
     HOUSE_RULES, GUIDE_RULES, WATER_RULE, BUNKER_RULE, DRINKS,
-    fenceKey, applyOp, standings, summaryOf, scoreOf, penaltiesOf, holeDone, currentHoleIndex,
+    fenceKey, applyOp, standings, summaryOf, scoreOf, penaltiesOf, holeDone, currentHoleIndex, tabOf,
     game, games, op, scoreSoon, flushDrafts, bars, saveBar, deleteBar, people,
     watchGame, watchGames, watchBars,
   };

@@ -70,6 +70,10 @@ TABLES: dict[str, list[tuple[str, str]]] = {
         ("bunker", "INTEGER NOT NULL DEFAULT 0"),
         ("note", "TEXT NOT NULL DEFAULT ''"),
         ("deleted_at", "INTEGER"),
+        # The tab for this hole's drinks: what it cost, in cents, and the player
+        # (game_players.id) who paid. Both optional.
+        ("tab_cents", "INTEGER"),
+        ("tab_paid_by", "TEXT"),
     ],
     # A player is a name. user_id optionally links them to an account.
     "game_players": [

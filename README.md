@@ -8,6 +8,8 @@ Plan a pub golf round and keep score while you play.
 - **Scoring:** anyone signed in can score for anyone. Strokes are sips and the
   lowest total against par wins. Scores entered with no signal are kept on the
   phone and sent later. Other phones update on their own.
+- **The tab:** note what each hole's drinks cost and who paid; the Board adds
+  it up.
 - **Bars:** a shared list with a map of Chicago.
 - **Crew:** an invite link and QR code, and a log of who changed what.
 - **Looks:** light, dark or follow the phone, plus a festive theme shared by

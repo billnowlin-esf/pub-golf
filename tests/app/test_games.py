@@ -344,3 +344,75 @@ def test_reset_wipes_game_tables(make_client):
     tables = c.post("/api/testing/reset").json()["tables"]
     assert {"games", "game_holes", "game_players", "game_scores", "bars", "app_settings"} <= set(tables)
     assert db_conn(c).execute("SELECT COUNT(*) FROM games").fetchone()[0] == 0
+
+
+def tabs(player, game_id):
+    return [(h["tab_cents"], h["tab_payer"]) for h in player.game(game_id)["holes"]]
+
+
+def test_the_tab_for_a_hole_and_who_paid(alice, bob, course):
+    game_id, holes, players, _ = course
+    names = {p["id"]: p["name"] for p in alice.game(game_id)["players"]}
+    assert set(tabs(alice, game_id)) == {(None, None)}
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=4250, paid_by=players[0])
+    assert tabs(alice, game_id)[0] == (4250, names[players[0]])
+    assert alice.game(game_id)["holes"][0]["tab_paid_by"] == players[0]
+    # A field left out keeps its value, so two phones can fill in one each.
+    bob.ok(game_id, type="hole.tab", hole_id=holes[0], paid_by=players[1])
+    assert tabs(alice, game_id)[0] == (4250, names[players[1]])
+    bob.ok(game_id, type="hole.tab", hole_id=holes[0], cents=5000)
+    assert tabs(alice, game_id)[0] == (5000, names[players[1]])
+    # The same values again change nothing.
+    rev = alice.game(game_id)["rev"]
+    assert alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=5000)["rev"] == rev
+    # Editing the hole itself leaves the tab alone.
+    alice.ok(game_id, type="hole.put", hole={"id": holes[0], "bar_name": "Somewhere else", "par": 4})
+    assert tabs(alice, game_id)[0] == (5000, names[players[1]])
+    # null clears.
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], paid_by=None)
+    assert tabs(alice, game_id)[0] == (5000, None)
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=None)
+    assert tabs(alice, game_id)[0] == (None, None)
+
+
+def test_tab_limits_and_refusals(alice, course):
+    game_id, holes, players, _ = course
+    tab = dict(type="hole.tab", hole_id=holes[0])
+    assert alice.op(game_id, cents=-1, **tab).status_code == 422
+    assert alice.op(game_id, cents=1_000_001, **tab).status_code == 422
+    assert alice.op(game_id, cents=12.5, **tab).status_code == 422
+    assert alice.op(game_id, cents=1_000_000, **tab).status_code == 200
+    assert alice.op(game_id, cents=0, **tab).status_code == 200
+    assert alice.op(game_id, type="hole.tab", hole_id=new_id(), cents=100).status_code == 404
+    assert alice.op(game_id, paid_by=new_id(), **tab).status_code == 404
+    other, stranger = new_id(), new_id()
+    alice.ok(other, type="game.create", title="Another night", players=[{"id": stranger, "name": "Stranger"}])
+    assert alice.op(game_id, paid_by=stranger, **tab).status_code == 409
+
+
+def test_a_removed_player_stays_on_the_tab_they_paid(alice, course):
+    game_id, holes, players, _ = course
+    name = alice.game(game_id)["players"][0]["name"]
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=3000, paid_by=players[0])
+    alice.ok(game_id, type="player.delete", id=players[0])
+    hole = alice.game(game_id)["holes"][0]
+    assert (hole["tab_cents"], hole["tab_paid_by"], hole["tab_payer"]) == (3000, players[0], name)
+    # The amount can still be corrected; a removed player can't be named as a new payer.
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=3500)
+    assert tabs(alice, game_id)[0] == (3500, name)
+    assert alice.op(game_id, type="hole.tab", hole_id=holes[1], paid_by=players[0]).status_code == 410
+
+
+def test_tab_changes_are_in_the_event_log(alice, course):
+    game_id, holes, players, _ = course
+    name = alice.game(game_id)["players"][0]["name"]
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=4250, paid_by=players[0])
+    alice.ok(game_id, type="hole.tab", hole_id=holes[0], cents=None, paid_by=None)
+    conn = db_conn(alice.client)
+    try:
+        rows = conn.execute("SELECT event, detail FROM event_log WHERE event LIKE 'tab_%' ORDER BY id").fetchall()
+    finally:
+        conn.close()
+    assert [r["event"] for r in rows] == ["tab_set", "tab_cleared"]
+    detail = json.loads(rows[0]["detail"])
+    assert (detail["hole"], detail["cents"], detail["payer"]) == (1, 4250, name)

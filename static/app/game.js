@@ -223,6 +223,102 @@
     });
   }
 
+  // --- the tab: what a hole's drinks cost and who paid -----------------------------------
+  const tabText = (row) => [row.cents !== null ? U.money(row.cents) : null, row.payer ? `${row.payer} paid` : null]
+    .filter(Boolean).join(" · ");
+
+  function tabSheet(state, holeId) {
+    const first = state.view.game;
+    const start = S.tabOf(first).rows.find((row) => row.hole.id === holeId);
+    if (!start) return;
+    if (state.sheet) state.sheet.close();
+    let me = null;
+    let payer = start.paid_by;
+    const amount = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", maxlength: 12, placeholder: "0.00",
+      "aria-label": "How much, in dollars", value: start.cents === null ? "" : (start.cents / 100).toFixed(2).replace(/\.00$/, "") });
+    const people = h("div", { class: "pg-chips", role: "group", "aria-label": "Who paid" });
+    const problem = h("p", { class: "core-error", role: "alert" });
+
+    function drawPeople() {
+      const game = state.view && state.view.game;
+      const row = game && S.tabOf(game).rows.find((r) => r.hole.id === holeId);
+      if (!row) { me.close(); return; }
+      const options = game.players.map((p) => ({ id: p.id, name: p.name }));
+      // Someone who paid and was later removed from the game stays on the tab.
+      if (payer && !options.some((o) => o.id === payer)) options.push({ id: payer, name: row.payer || "Someone" });
+      const refocus = U.holdFocus(people);
+      Core.clear(people).append(...options.map((o) => h("button", { type: "button",
+        class: "pg-chip pg-payer" + (o.id === payer ? " on" : ""), "aria-pressed": o.id === payer ? "true" : "false",
+        "data-focus": `payer:${o.id}`,
+        onclick: () => { payer = o.id === payer ? null : o.id; U.vibrate(); drawPeople(); } }, o.name)));
+      refocus();
+    }
+
+    async function save() {
+      const game = state.view && state.view.game;
+      const row = game && S.tabOf(game).rows.find((r) => r.hole.id === holeId);
+      if (!row) { me.close(); return; }
+      const cents = U.parseMoney(amount.value);
+      if (Number.isNaN(cents) || cents > 1000000) {
+        problem.textContent = "Type an amount like 42.50, up to $10,000.";
+        amount.focus();
+        return;
+      }
+      // Only what changed is sent, so two phones can fill in the amount and the payer separately.
+      const op = { type: "hole.tab", hole_id: holeId };
+      if (cents !== row.cents) op.cents = cents;
+      if (payer !== row.paid_by) op.paid_by = payer;
+      if ("cents" in op || "paid_by" in op) {
+        const after = { cents, payer: payer ? (game.players.find((p) => p.id === payer) || { name: row.payer }).name : null };
+        await send(game, op, `Tab for hole ${row.number}: ${tabText(after) || "cleared"}`);
+      }
+      me.close();
+    }
+
+    U.sheet({
+      title: `Tab · hole ${start.number}`,
+      onClose: () => { if (state.sheet === me) state.sheet = null; },
+      render(body, close) {
+        me = { close, redraw: drawPeople, body };
+        state.sheet = me;
+        const form = h("form", { class: "pg-form", novalidate: true },
+          h("p", { class: "pg-hint" }, `What the drinks at ${holeTitle(start.hole, start.number)} cost, and who picked it up.`),
+          h("label", { class: "pg-money" }, h("span", { "aria-hidden": "true" }, "$"), amount),
+          problem,
+          h("h3", {}, "Who paid?"),
+          people,
+          h("div", { class: "pg-actions pg-actions-end" },
+            start.cents !== null || start.paid_by
+              ? U.button("Clear", { kind: "ghost", onclick: () => { amount.value = ""; payer = null; save().catch(report); } }) : null,
+            U.button("Save", { kind: "primary", type: "submit", icon: "check" })));
+        form.addEventListener("submit", (e) => { e.preventDefault(); save().catch(report); });
+        amount.addEventListener("input", () => { problem.textContent = ""; });
+        body.append(form);
+        drawPeople();
+        if (start.cents === null) amount.focus();
+      },
+    });
+  }
+
+  // The tab on the Board: every hole, the total, and what each payer has put in.
+  function tabCard(state, game) {
+    const tab = S.tabOf(game);
+    return h("section", { class: "pg-card pg-card-flush pg-tab-card" },
+      h("h2", {}, "The tab"),
+      h("ul", { class: "pg-list" }, tab.rows.map((row) => h("li", {},
+        h("button", { type: "button", class: "pg-row", "aria-label": `Tab for hole ${row.number}, ${holeTitle(row.hole, row.number)}: `
+            + (tabText(row) || "not added yet"), onclick: () => tabSheet(state, row.hole.id) },
+          h("span", { class: "pg-num-pill" }, String(row.number)),
+          h("span", { class: "pg-row-main" }, h("strong", {}, holeTitle(row.hole, row.number)),
+            h("small", {}, row.payer ? `${row.payer} paid` : (row.cents !== null ? "Nobody down as paying yet" : "Tap to add"))),
+          h("span", { class: "pg-row-end pg-tab-amount" + (row.cents === null ? " none" : "") },
+            row.cents !== null ? U.money(row.cents) : U.icon("plus")))))),
+      tab.any ? h("div", { class: "pg-tab-total" },
+        h("p", {}, h("span", {}, "Total"), h("strong", {}, U.money(tab.total))),
+        tab.payers.map((payer) => h("p", { class: "payer" },
+          h("span", {}, `${payer.name} · ${U.plural(payer.rounds, "round")}`), h("span", {}, U.money(payer.cents))))) : null);
+  }
+
   // --- the sheet behind a leaderboard row: one player's round ------------------------------
   function playerSheet(state, playerId) {
     const first = state.view.game;
@@ -309,6 +405,15 @@
     return h("div", { class: "pg-stepper", role: "group", "aria-label": `${player.name}'s strokes` }, less, out, more);
   }
 
+  // One small chip on the hole card: tap it to say what the drinks cost and who paid.
+  function tabChip(state, game, hole) {
+    const row = S.tabOf(game).rows.find((r) => r.hole.id === hole.id);
+    const text = tabText(row);
+    return h("button", { type: "button", class: "pg-chip pg-tab-chip" + (text ? " set" : ""),
+      "aria-label": `Tab for hole ${row.number}: ${text || "not added yet"}`, onclick: () => tabSheet(state, hole.id) },
+    U.icon("receipt"), text || "Add the tab");
+  }
+
   function playTab(box, state) {
     let shownHole = null;
     function update(game) {
@@ -354,6 +459,7 @@
         h("div", { class: "pg-hole-extra" }, hazards(hole),
           located(hole) ? h("a", { class: "pg-chip accent", href: App.map.directionsUrl(hole), target: "_blank", rel: "noopener" },
             U.icon("walk"), "Directions") : null,
+          tabChip(state, game, hole),
           hole.note ? h("p", { class: "pg-note" }, hole.note) : null)));
 
       const table = new Map(S.standings(game).map((r) => [r.player_id, r]));
@@ -478,6 +584,7 @@
           h("p", { class: "pg-legend" }, h("span", {}, h("i", {}), "under par"), h("span", {}, h("i", { class: "over" }), "over par"),
             h("span", {}, "small numbers are penalties"))));
         box.querySelector(".pg-scroll").scrollLeft = scroll;
+        if (game.status !== "planned") box.append(tabCard(state, game));
       }
       if (game.forfeit && game.status !== "finished") {
         box.append(h("p", { class: "pg-hint" }, `Forfeit for last place: ${game.forfeit}`));

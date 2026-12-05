@@ -59,6 +59,7 @@ LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20
 PlayDate = Annotated[str, StringConstraints(pattern=r"^(\d{4}-\d{2}-\d{2})?$")]
 Strokes = Annotated[int, Field(ge=1, le=99)]
 UserId = Annotated[int, Field(ge=1, le=2**31 - 1)]
+TabCents = Annotated[int, Field(ge=0, le=1_000_000)]   # up to $10,000.00
 PenaltyStrokes = Annotated[int, Field(ge=-50, le=50)]
 
 
@@ -129,6 +130,14 @@ class HoleDelete(BaseModel):
     id: Id
 
 
+class HoleTab(BaseModel):
+    """The tab for a hole's drinks. A field left out keeps its value; null clears it."""
+    type: Literal["hole.tab"]
+    hole_id: Id
+    cents: TabCents | None = None
+    paid_by: Id | None = None
+
+
 class HolesOrder(BaseModel):
     type: Literal["holes.order"]
     ids: list[Id] = Field(max_length=MAX_HOLES)
@@ -182,7 +191,7 @@ class PenaltyDelete(BaseModel):
 
 
 Op = Annotated[
-    Union[GameCreate, GameUpdate, GameStatus, GameDelete, HolePut, HoleDelete, HolesOrder,
+    Union[GameCreate, GameUpdate, GameStatus, GameDelete, HolePut, HoleDelete, HoleTab, HolesOrder,
           PlayerPut, PlayerDelete, RulePut, RuleDelete, ScoreSet, PenaltyAdd, PenaltyDelete],
     Field(discriminator="type"),
 ]
@@ -197,6 +206,8 @@ def fence_key(game_id: str, op) -> str:
         return f"holes:{game_id}"
     if kind == "hole.put":
         return f"hole:{op.hole.id}"
+    if kind == "hole.tab":
+        return f"tab:{op.hole_id}"
     if kind == "player.put":
         return f"player:{op.player.id}"
     if kind == "rule.put":
@@ -215,8 +226,11 @@ def _rows(conn: sqlite3.Connection, sql: str, *args) -> list[dict]:
 def _children(conn: sqlite3.Connection, game_id: str) -> dict:
     holes = _rows(conn,
                   "SELECT h.id, h.position, h.bar_id, h.bar_name, h.drink, h.par, h.water, h.bunker, h.note, "
-                  "b.lat, b.lng, b.address FROM game_holes h "
+                  "b.lat, b.lng, b.address, h.tab_cents, h.tab_paid_by, payer.name AS tab_payer "
+                  "FROM game_holes h "
                   "LEFT JOIN bars b ON b.id = h.bar_id AND b.deleted_at IS NULL "
+                  # The payer keeps their name on the tab even after being removed from the game.
+                  "LEFT JOIN game_players payer ON payer.id = h.tab_paid_by "
                   "WHERE h.game_id = ? AND h.deleted_at IS NULL ORDER BY h.position, h.id", game_id)
     for h in holes:
         h["water"], h["bunker"] = bool(h["water"]), bool(h["bunker"])
@@ -449,6 +463,26 @@ def _apply_hole_delete(conn, game, op: HoleDelete, user, now):
     return "hole_removed", {"hole": number, "bar": row["bar_name"]}
 
 
+def _apply_hole_tab(conn, game, op: HoleTab, user, now):
+    hole = _in_game(conn, "game_holes", op.hole_id, game["id"], "hole")
+    cents = op.cents if "cents" in op.model_fields_set else hole["tab_cents"]
+    paid_by = op.paid_by if "paid_by" in op.model_fields_set else hole["tab_paid_by"]
+    if cents == hole["tab_cents"] and paid_by == hole["tab_paid_by"]:
+        return None
+    payer = None
+    if paid_by is not None:
+        if paid_by != hole["tab_paid_by"]:
+            payer = _in_game(conn, "game_players", paid_by, game["id"], "player")["name"]
+        else:  # unchanged; they may have been removed from the game since
+            row = conn.execute("SELECT name FROM game_players WHERE id = ?", (paid_by,)).fetchone()
+            payer = row["name"] if row is not None else None
+    conn.execute("UPDATE game_holes SET tab_cents = ?, tab_paid_by = ? WHERE id = ?", (cents, paid_by, op.hole_id))
+    detail = {"hole": _hole_number(conn, game["id"], op.hole_id), "bar": hole["bar_name"]}
+    if cents is None and paid_by is None:
+        return "tab_cleared", detail
+    return "tab_set", {**detail, "cents": cents, "payer": payer}
+
+
 def _apply_holes_order(conn, game, op: HolesOrder, user, now):
     current = [r["id"] for r in conn.execute(
         "SELECT id FROM game_holes WHERE game_id = ? AND deleted_at IS NULL ORDER BY position, id", (game["id"],))]
@@ -565,7 +599,8 @@ def _apply_penalty_delete(conn, game, op: PenaltyDelete, user, now):
 
 _APPLY = {
     "game.update": _apply_update, "game.status": _apply_status, "game.delete": _apply_delete,
-    "hole.put": _apply_hole_put, "hole.delete": _apply_hole_delete, "holes.order": _apply_holes_order,
+    "hole.put": _apply_hole_put, "hole.delete": _apply_hole_delete, "hole.tab": _apply_hole_tab,
+    "holes.order": _apply_holes_order,
     "player.put": _apply_player_put, "player.delete": _apply_player_delete,
     "rule.put": _apply_rule_put, "rule.delete": _apply_rule_delete,
     "score.set": _apply_score, "penalty.add": _apply_penalty_add, "penalty.delete": _apply_penalty_delete,

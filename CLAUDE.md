@@ -17,6 +17,11 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   - **Scoring:** strokes are sips, lowest total against par wins, ties share a
     place. Tap + or − beside a name, or tap the name for a number pad, quick
     penalties and a note.
+  - **The tab (0.4.0):** each hole can carry what its drinks cost, in dollars,
+    and which player paid. It is added from a chip on the hole in Play or from
+    "The tab" card on the Board, which also shows the total and what each
+    player has put in. Each hole has one amount and one payer. Nothing is
+    split or settled up.
   - **Bars:** a shared directory with a Chicago map. Search and map tiles come
     from OpenStreetMap through our own server.
   - **Crew:** an invite link and QR code, the list of accounts, and the
@@ -38,13 +43,15 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   - Map data comes from OpenStreetMap through our server, which identifies
     itself as `<app slug>/<version>` and sends nothing about the user.
 - **Not built yet:** teams, the guide's 30-minute timer per hole, pairing
-  drinking partners, maps outside Chicago.
+  drinking partners, maps outside Chicago, splitting the tab or working out
+  who owes whom.
 
 ## Where the app code is
 
 - **Server (`app/`):**
   - `games.py`: a game is one document. Every change is a small "op" posted to
     `POST /api/games/{id}/ops`.
+    The tab is its own op (`hole.tab`), so editing a hole never touches it.
   - `scoring.py`: standings.
   - `bars.py`, `crew.py`, `settings.py`: the bar directory, people and
     activity, the shared theme.

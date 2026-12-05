@@ -465,6 +465,21 @@ button.pg-chip:active { filter: brightness(.94); }
 .pg-hole-extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .45rem; }
 .pg-hole-extra .pg-note { flex: 1 1 100%; margin: 0; color: var(--pg-muted); font-size: .92rem; }
 .pg-hole-extra a.pg-chip { text-decoration: none; }
+/* The tab: what the drinks cost and who paid. */
+.pg-tab-chip { background: none; box-shadow: inset 0 0 0 1.5px var(--pg-line); color: var(--pg-muted); }
+.pg-tab-chip.set { background: var(--pg-good-soft); box-shadow: none; color: var(--pg-good); }
+.pg-money { display: flex; align-items: center; gap: .5rem; padding: 0 1rem; border: 1.5px solid var(--pg-line); border-radius: 16px; background: var(--pg-surface); }
+.pg-money:focus-within { border-color: var(--pg-accent); box-shadow: 0 0 0 3px var(--pg-accent-soft); }
+.pg-money span { font: 800 1.6rem var(--pg-font-display); color: var(--pg-muted); }
+.pg-money input:not([type=checkbox]):not([type=radio]):not([type=range]) { flex: 1 1 auto; min-width: 0; border: 0; border-radius: 0; background: none; color: inherit; padding: .7rem 0; font: 800 1.9rem var(--pg-font-display); font-variant-numeric: tabular-nums; }
+.pg-money input:focus { box-shadow: none; }
+.pg-payer.on { background: var(--pg-accent); color: var(--pg-accent-ink); }
+.pg-tab-amount { font: 750 1.05rem var(--pg-font-display); font-variant-numeric: tabular-nums; color: var(--pg-text); }
+.pg-tab-amount.none { color: var(--pg-muted); }
+.pg-tab-total { display: grid; gap: .3rem; padding: .85rem 1rem 1rem; border-top: 1px solid var(--pg-line); }
+.pg-tab-total p { display: flex; justify-content: space-between; gap: 1rem; margin: 0; }
+.pg-tab-total p strong { font: 800 1.2rem var(--pg-font-display); font-variant-numeric: tabular-nums; }
+.pg-tab-total p.payer { color: var(--pg-muted); font-size: .92rem; font-variant-numeric: tabular-nums; }
 
 .pg-players { list-style: none; margin: 0; padding: 0 .9rem; border-radius: 20px; background: var(--pg-surface); border: 1px solid var(--pg-line); box-shadow: var(--pg-shadow); }
 .pg-players > li { display: flex; align-items: center; gap: .5rem; min-height: 4.2rem; padding: .45rem 0; }

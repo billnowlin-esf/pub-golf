@@ -9,6 +9,7 @@
   // 24x24 line icons drawn for this app. Each is one path, stroked with currentColor.
   const ICONS = {
     plus: "M12 5v14M5 12h14",
+    receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
     minus: "M5 12h14",
     check: "M5 13l4 4L19 7",
     x: "M6 6l12 12M18 6L6 18",
@@ -169,6 +170,22 @@
   function toPar(n) {
     if (!n) return "E";
     return n > 0 ? "+" + n : MINUS + Math.abs(n);
+  }
+
+  // Cents as dollars: 4250 -> "$42.50", 4200 -> "$42".
+  function money(cents) {
+    if (typeof cents !== "number") return "";
+    const rest = cents % 100;
+    return "$" + Math.floor(cents / 100).toLocaleString("en-US") + (rest ? "." + String(rest).padStart(2, "0") : "");
+  }
+
+  // What someone typed as an amount -> cents. null when empty, NaN when it isn't an amount.
+  function parseMoney(text) {
+    const clean = String(text || "").replace(/[$\s]/g, "").replace(/,(\d{3})(?!\d)/g, "$1");
+    if (!clean) return null;
+    const parts = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(clean);
+    if (!parts) return NaN;
+    return Number(parts[1]) * 100 + (parts[2] ? Number(parts[2].padEnd(2, "0")) : 0);
   }
 
   // A signed stroke count for penalties and rewards: +4, −2.
@@ -442,7 +459,7 @@
   App.util = {
     icon, button, iconButton, sheet, menu, toPar, signed, scoreName, scoreTone, ordinal, plural, formatDay, today, ago,
     distance, walkMinutes, initials, avatar, debounce, storage, copyText, share, vibrate, empty, notice, stepper,
-    segmented, onEvents, sectionFor, go, holdFocus, MINUS,
+    segmented, onEvents, sectionFor, go, holdFocus, money, parseMoney, MINUS,
   };
   start();
 })();

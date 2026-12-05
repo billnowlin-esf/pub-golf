@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-05",
+    "changes": [
+      "The tab: on any hole, tap \"Add the tab\" to note what the drinks cost in dollars and which player paid. Either one can be filled in on its own, by anyone, during the round or after it.",
+      "The Board has a new card, The tab: every hole's amount and payer, the total, and how much each player has put in. Tap a hole there to add or fix it. Changes to the tab show up in the activity log."
+    ]
+  },
+  {
     "version": "0.3.1",
     "date": "2026-12-05",
     "changes": [
