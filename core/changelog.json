@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.0.2",
+    "date": "2026-12-05",
+    "changes": [
+      "HTTPS on deployed environments: responses to requests that arrived over https carry Strict-Transport-Security (one year), so browsers go straight to https:// on later visits; a request that arrived over plain http is redirected to https with a 308. Railway already redirects http at its edge; the redirect is a backstop for other hosts."
+    ]
+  },
+  {
     "version": "1.0.1",
     "date": "2026-12-05",
     "changes": [

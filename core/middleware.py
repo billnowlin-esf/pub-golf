@@ -1,4 +1,4 @@
-"""Pure-ASGI middleware: startup gate, response headers, temporary proxy-peer logging."""
+"""Pure-ASGI middleware: HTTPS, startup gate, response headers, temporary proxy-peer logging."""
 
 from __future__ import annotations
 
@@ -30,6 +30,64 @@ def _no_store(path: str) -> bool:
     return path.startswith("/health/") or any(
         path == p or path.startswith(p + "/") for p in NO_STORE_PREFIXES
     )
+
+
+HSTS = b"max-age=31536000"  # one year; no includeSubDomains or preload: those affect other hosts
+
+
+def _forwarded_proto(scope) -> str | None:
+    for key, value in scope.get("headers", []):
+        if key.lower() == b"x-forwarded-proto":
+            return value.decode("latin-1").split(",")[0].strip().lower()
+    return None
+
+
+class HttpsMiddleware:
+    """On deployed environments, keep browsers on HTTPS.
+
+    Railway terminates TLS at its edge and forwards plain HTTP to the app with
+    X-Forwarded-Proto set to the scheme the browser used.
+
+    * A request that reached the edge over http is redirected (308, which keeps
+      the method and body) to the same URL on https.
+    * A response to a request that came over https carries
+      Strict-Transport-Security, so the browser uses https from then on,
+      even if someone types or links http://.
+    * Requests without the header (Railway's health check, which talks to the
+      container directly) and /health/* pass through untouched.
+
+    The header is trusted without checking TRUSTED_PROXIES: forging it can only
+    change the response to the forger's own request (skip the redirect, or get
+    one), never anyone else's. Local environments (development, test) are
+    left alone.
+    """
+
+    def __init__(self, app, enforce: bool):
+        self.app = app
+        self.enforce = enforce
+
+    async def __call__(self, scope, receive, send):
+        if not self.enforce or scope["type"] != "http" or scope["path"].startswith("/health/"):
+            await self.app(scope, receive, send)
+            return
+        proto = _forwarded_proto(scope)
+        if proto == "http":
+            host = next((v.decode("latin-1") for k, v in scope.get("headers", []) if k.lower() == b"host"), "")
+            target = "https://" + host + scope.get("raw_path", scope["path"].encode()).decode("latin-1")
+            if scope.get("query_string"):
+                target += "?" + scope["query_string"].decode("latin-1")
+            await send({"type": "http.response.start", "status": 308,
+                        "headers": [(b"location", target.encode("latin-1")), (b"content-length", b"0")]})
+            await send({"type": "http.response.body", "body": b""})
+            return
+
+        async def send_with_hsts(message):
+            if message["type"] == "http.response.start" and proto == "https":
+                message = {**message, "headers": [*message.get("headers", []),
+                                                  (b"strict-transport-security", HSTS)]}
+            await send(message)
+
+        await self.app(scope, receive, send_with_hsts)
 
 
 class StartupGateMiddleware:

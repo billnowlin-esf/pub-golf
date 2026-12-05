@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.2",
+    "date": "2026-12-05",
+    "changes": [
+      "Template 1.0.2: browsers are told to always use HTTPS for this site (Strict-Transport-Security), with an HTTPS redirect as a backstop to Railway's own."
+    ]
+  },
+  {
     "version": "0.2.1",
     "date": "2026-12-05",
     "changes": [
