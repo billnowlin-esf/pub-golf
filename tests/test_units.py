@@ -3,13 +3,13 @@ import sqlite3
 
 import pytest
 
-from app import db, schema
-from app.backup import write_encrypted_backup
-from app.clientip import resolve_client_ip
-from app.config import ConfigError, load_settings
-from app.crypto import DecryptionError, FieldCipher, decrypt_file, encrypt_file
-from app.fence import FenceResult, check_and_advance
-from app.ratelimit import Limit, RateLimiter
+from core import db, identity, schema
+from core.backup import write_encrypted_backup
+from core.clientip import resolve_client_ip
+from core.config import ConfigError, load_settings
+from core.crypto import DecryptionError, FieldCipher, decrypt_file, encrypt_file
+from core.fence import FenceResult, check_and_advance
+from core.ratelimit import Limit, RateLimiter
 from tests.conftest import key
 
 NETS = (ipaddress.ip_network("10.0.0.0/8"),)
@@ -172,7 +172,7 @@ def test_config_refuses_shared_keys():
 
 def test_config_uses_railway_volume_path():
     s = load_settings({"APP_ENV": "production", "RAILWAY_VOLUME_MOUNT_PATH": "/data", **keys()})
-    assert str(s.db_path) == "/data/pubgolf.db" and s.cookie_secure
+    assert str(s.db_path) == f"/data/{identity.load().slug}.db" and s.cookie_secure and s.session_cookie == "__Host-session"
 
 
 def test_log_proxy_peers_refused_outside_testing():

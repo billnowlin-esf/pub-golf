@@ -1,0 +1,41 @@
+[
+  {
+    "version": "1.0.4",
+    "date": "2026-12-05",
+    "changes": [
+      "Signed-in requests are rate limited per session instead of per address (600 a minute each), so people on one Wi-Fi network, or behind a proxy whose range isn't in TRUSTED_PROXIES, no longer use up each other's limit. Signed-out requests are still limited per address, and so is a signed cookie whose session has ended. The per-account limit (300 a minute) and the sign-in and sign-up limits are unchanged.",
+      "The service worker leaves event streams alone: a GET that asks for text/event-stream goes straight to the network. A stream answered by the worker kept it busy, so a new version could not take over while the stream was open."
+    ]
+  },
+  {
+    "version": "1.0.3",
+    "date": "2026-12-05",
+    "changes": [
+      "Sign-up limit raised from 10 to 60 new accounts per hour per address, so a group can register at the same time from one Wi-Fi network (or from behind a proxy whose range isn't in TRUSTED_PROXIES yet)."
+    ]
+  },
+  {
+    "version": "1.0.2",
+    "date": "2026-12-05",
+    "changes": [
+      "HTTPS on deployed environments: responses to requests that arrived over https carry Strict-Transport-Security (one year), so browsers go straight to https:// on later visits; a request that arrived over plain http is redirected to https with a 308. Railway already redirects http at its edge; the redirect is a backstop for other hosts."
+    ]
+  },
+  {
+    "version": "1.0.1",
+    "date": "2026-12-05",
+    "changes": [
+      "CI also runs on pushes to the staging branch.",
+      "Docs describe the staging -> main flow: one Railway environment per branch, pull requests into staging first, merge commits only (squash or rebase merges break the staging -> main flow and drop the template merge record)."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-05",
+    "changes": [
+      "First release of the PWA template: FastAPI core (SQLite WAL with additive migrations, startup gate, signed sessions, Argon2id passwords, rate limits, encrypted fields and backups, event log, protected owner, per-device fence) and a no-build vanilla JS client (service worker, offline outbox, update-required screen, sign-in, account and admin screens).",
+      "App identity in app.json; app code in app/ and static/app/; template code in core/ and static/core/.",
+      "Example feature (shared list), scripts/new_app.py, scripts/make_icons.py, CI workflow and browser end-to-end check."
+    ]
+  }
+]

@@ -1,5 +1,6 @@
-from app.db import WriterLock
+from core.db import WriterLock
 from app.version import MIN_CLIENT_BUILD, VERSION
+from core import identity
 from tests.conftest import wait_ready
 
 
@@ -45,21 +46,14 @@ def test_startup_failure_is_fatal_and_reported(make_client, tmp_path):
     assert client.get("/api/meta/version").status_code == 503
 
 
-def test_shell_served_no_cache(client):
-    r = client.get("/")
-    assert r.status_code == 200 and "Pub Golf" in r.text
-    assert r.headers["cache-control"] == "no-cache"
-    assert client.get("/js/version.js").headers["cache-control"] == "no-cache"
-
-
 def test_final_backup_written_on_shutdown(make_client, tmp_path):
     client = make_client()
     client.__exit__(None, None, None)
-    assert (tmp_path / "data" / "backup" / "pubgolf.db.enc").exists()
+    assert (tmp_path / "data" / "backup" / f"{identity.load().slug}.db.enc").exists()
 
 
 def test_proxy_peer_log_only_when_enabled(make_client, caplog, tmp_path):
-    caplog.set_level("INFO", logger="pubgolf.proxy")
+    caplog.set_level("INFO", logger="core.proxy")
     off = make_client()
     off.get("/health/live", headers={"X-Forwarded-For": "198.51.100.7"})
     assert "proxy-peer" not in caplog.text

@@ -1,3 +1,4 @@
 #!/bin/sh
-# Enforces the version bump. Install once per clone: scripts/install-hooks.sh
+# Enforces the version bump (scripts/check_version.py). Install once per clone:
+# scripts/install-hooks.sh
 exec python3 "$(git rev-parse --show-toplevel)/scripts/check_version.py" --staged

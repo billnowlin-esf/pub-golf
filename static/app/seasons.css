@@ -1,0 +1,153 @@
+/* Festive themes. <html data-season="christmas|thanksgiving|halloween|stpatricks">
+ * is set by theme.js; "none" (or nothing) is the everyday look in app.css.
+ * Each season repaints the same tokens, for light and for dark, and adds a
+ * strip under the header, a mark beside the name, and a few things drifting by.
+ */
+
+/* --- the 300 ms change-over ----------------------------------------------------- */
+html.pg-fading::view-transition-old(root),
+html.pg-fading::view-transition-new(root) { animation-duration: 300ms; animation-timing-function: ease-in-out; }
+html.pg-fading-colors, html.pg-fading-colors *, html.pg-fading-colors *::before, html.pg-fading-colors *::after {
+  transition: background-color 300ms ease-in-out, color 300ms ease-in-out, border-color 300ms ease-in-out,
+    fill 300ms ease-in-out, stroke 300ms ease-in-out, box-shadow 300ms ease-in-out, opacity 300ms ease-in-out !important;
+}
+
+/* --- Christmas: holly red and pine ---------------------------------------------- */
+:root[data-season="christmas"] {
+  --pg-bg: #f5f3ef;
+  --pg-accent: #b21f2d;
+  --pg-accent-ink: #ffffff;
+  --pg-accent-soft: #f8e1e2;
+  --pg-chrome: #14532d;
+  --pg-chrome-ink: #ffffff;
+  --pg-season-a: #b21f2d;
+  --pg-season-b: #ffffff;
+  --pg-season-bit: #8fbfe6;
+}
+:root[data-season="christmas"][data-mode="dark"] {
+  --pg-bg: #0d1412;
+  --pg-accent: #ff7f86;
+  --pg-accent-ink: #2b0508;
+  --pg-accent-soft: #3d1b1f;
+  --pg-chrome: #0f2e1c;
+  --pg-chrome-ink: #f1f5f2;
+  --pg-season-a: #d83a47;
+  --pg-season-b: #f1f5f2;
+  --pg-season-bit: #cfe6f7;
+}
+
+/* --- Thanksgiving: pumpkin pie and maple ---------------------------------------- */
+:root[data-season="thanksgiving"] {
+  --pg-bg: #f7f0e3;
+  --pg-surface-2: #f1e7d5;
+  --pg-line: #e3d6bf;
+  --pg-accent: #9f4512;
+  --pg-accent-ink: #ffffff;
+  --pg-accent-soft: #f6e0c8;
+  --pg-chrome: #6b3410;
+  --pg-chrome-ink: #fff6e8;
+  --pg-season-a: #c8691c;
+  --pg-season-b: #e9b23a;
+}
+:root[data-season="thanksgiving"][data-mode="dark"] {
+  --pg-bg: #16110c;
+  --pg-surface: #211912;
+  --pg-surface-2: #2e2318;
+  --pg-line: #3d2f20;
+  --pg-accent: #f2a35c;
+  --pg-accent-ink: #2b1503;
+  --pg-accent-soft: #3d2814;
+  --pg-chrome: #2a1a0d;
+  --pg-chrome-ink: #fbeedb;
+  --pg-season-a: #c8691c;
+  --pg-season-b: #e9b23a;
+}
+
+/* --- Halloween: pumpkin on midnight purple -------------------------------------- */
+:root[data-season="halloween"] {
+  --pg-bg: #f4f0f6;
+  --pg-surface-2: #ece5f0;
+  --pg-line: #dcd2e2;
+  --pg-accent: #a34200;
+  --pg-accent-ink: #ffffff;
+  --pg-accent-soft: #fbe3cf;
+  --pg-chrome: #2e1648;
+  --pg-chrome-ink: #fff1e3;
+  --pg-season-a: #f07a13;
+  --pg-season-b: #2e1648;
+}
+:root[data-season="halloween"][data-mode="dark"] {
+  --pg-bg: #100c15;
+  --pg-surface: #1a1422;
+  --pg-surface-2: #261d31;
+  --pg-line: #352a43;
+  --pg-accent: #ff9a3d;
+  --pg-accent-ink: #2b1400;
+  --pg-accent-soft: #3b2612;
+  --pg-chrome: #1c1230;
+  --pg-chrome-ink: #ffe9d2;
+  --pg-season-a: #f07a13;
+  --pg-season-b: #7b3fc4;
+}
+
+/* --- St. Patrick's Day: kelly green and gold ------------------------------------- */
+:root[data-season="stpatricks"] {
+  --pg-bg: #f0f6ec;
+  --pg-surface-2: #e4efdf;
+  --pg-line: #d2e2cb;
+  --pg-accent: #0a7a3a;
+  --pg-accent-ink: #ffffff;
+  --pg-accent-soft: #d6f0dd;
+  --pg-chrome: #0b6b33;
+  --pg-chrome-ink: #ffffff;
+  --pg-season-a: #f2b705;
+  --pg-season-b: #ffffff;
+}
+:root[data-season="stpatricks"][data-mode="dark"] {
+  --pg-bg: #0b140e;
+  --pg-surface: #132018;
+  --pg-surface-2: #1c2f23;
+  --pg-line: #29402f;
+  --pg-accent: #4ade80;
+  --pg-accent-ink: #03240f;
+  --pg-accent-soft: #163a24;
+  --pg-chrome: #0d2a18;
+  --pg-chrome-ink: #eafbef;
+  --pg-season-a: #f2b705;
+  --pg-season-b: #0d2a18;
+}
+
+/* --- trimmings ------------------------------------------------------------------- */
+/* A striped ribbon along the bottom edge of the header. */
+:root[data-season]:not([data-season="none"]) .core-header::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px;
+  background: repeating-linear-gradient(-45deg, var(--pg-season-a) 0 10px, var(--pg-season-b) 10px 20px);
+}
+:root[data-season="christmas"] .core-brand::after { content: "🎄"; }
+:root[data-season="thanksgiving"] .core-brand::after { content: "🦃"; }
+:root[data-season="halloween"] .core-brand::after { content: "🎃"; }
+:root[data-season="stpatricks"] .core-brand::after { content: "☘️"; }
+.core-brand::after { font-size: 1.05rem; margin-left: -.1rem; }
+
+/* Things drifting behind the cards: snow, leaves, bats, shamrocks. */
+.pg-season-layer { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.pg-season-bit {
+  position: absolute; top: -2.5rem; left: var(--x, 50%); font-size: var(--size, 1.2rem); line-height: 1; opacity: .5;
+  color: var(--pg-season-bit, currentColor); will-change: transform;
+  animation: pg-drift var(--time, 14s) linear var(--delay, 0s) infinite;
+}
+.pg-season-up .pg-season-bit { top: auto; bottom: -2.5rem; animation-name: pg-rise; }
+@keyframes pg-drift {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--sway, 20px), 55vh, 0) rotate(160deg); }
+  100% { transform: translate3d(0, 112vh, 0) rotate(320deg); }
+}
+@keyframes pg-rise {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--sway, 20px), -55vh, 0); }
+  100% { transform: translate3d(0, -112vh, 0); }
+}
+:root[data-mode="dark"] .pg-season-bit { opacity: .4; }
+@media (prefers-reduced-motion: reduce) {
+  .pg-season-layer { display: none; }
+}

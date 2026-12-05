@@ -1,0 +1,250 @@
+/* The map component (static/app/map.js). App-owned. Classes start with pg-map-.
+ *
+ * Colours come from the design tokens (--pg-accent, --pg-accent-ink,
+ * --pg-surface, --pg-text, --pg-muted, --pg-line, --pg-radius), with fallbacks.
+ * Map-only knobs, overridable on .pg-map or any ancestor:
+ *   --pg-map-height        default height of the map box
+ *   --pg-map-picker        colour of the location picker
+ *   --pg-map-you           colour of the "you are here" dot
+ *   --pg-map-tile-filter   filter on the tiles in dark mode
+ */
+
+.pg-map {
+  --pg-map-picker-color: var(--pg-map-picker, #d93a2b);
+  --pg-map-you-color: var(--pg-map-you, #1a73e8);
+  position: relative;
+  z-index: 0;              /* with isolation: Leaflet's pane z-indexes (up to 1000) stay inside the map */
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  height: 22rem;
+  height: var(--pg-map-height, min(58dvh, 30rem));
+  min-height: 12rem;
+  border-radius: var(--pg-radius, 12px);
+  border: 1px solid var(--pg-line, #d9d6cf);
+  background: #ece8e0;     /* shown until tiles arrive */
+  font: inherit;
+  font-size: .75rem;
+  -webkit-tap-highlight-color: transparent;
+}
+.pg-map.leaflet-container { font-family: inherit; }
+.pg-map:focus-visible { outline: 3px solid var(--pg-accent, #1f6f43); outline-offset: 2px; }
+
+/* --- pins ------------------------------------------------------------------- */
+
+/* The icon element is a 44x44 touch target; the visible pin is a teardrop
+   whose tip sits on the coordinate (iconAnchor 22,42). */
+.pg-map-pin {
+  display: block;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.pg-map-pin:focus-visible { outline: none; }
+.pg-map-pin-body {
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 34px;
+  height: 34px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  transform-origin: 50% 50%;
+  background: var(--pg-accent, #1f6f43);
+  color: var(--pg-accent-ink, #fff);
+  border: 2px solid var(--pg-surface, #fff);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+  transition: transform .12s ease-out;
+}
+.pg-map-pin-label {
+  transform: rotate(45deg);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pg-map-pin--long .pg-map-pin-label { font-size: 11px; letter-spacing: -.04em; }
+.pg-map-pin-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* A bar that isn't a hole on this course: quieter, outlined. */
+.pg-map-pin--bar .pg-map-pin-body {
+  background: var(--pg-surface, #fff);
+  color: var(--pg-accent, #1f6f43);
+  border-color: var(--pg-accent, #1f6f43);
+}
+/* A hole already played. */
+.pg-map-pin--done .pg-map-pin-body {
+  background: var(--pg-surface, #fff);
+  color: var(--pg-muted, #6b6b6b);
+  border-color: var(--pg-muted, #6b6b6b);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+}
+/* The highlighted pin (current hole, selected bar). */
+.pg-map-pin.is-active .pg-map-pin-body {
+  transform: rotate(-45deg) scale(1.18);
+  box-shadow: 0 0 0 3px var(--pg-accent, #1f6f43), 0 2px 8px rgba(0, 0, 0, .5);
+}
+.pg-map-pin--done.is-active .pg-map-pin-body { box-shadow: 0 0 0 3px var(--pg-muted, #6b6b6b), 0 2px 8px rgba(0, 0, 0, .5); }
+.pg-map-pin:focus-visible .pg-map-pin-body {
+  box-shadow: 0 0 0 3px var(--pg-surface, #fff), 0 0 0 6px var(--pg-text, #1b1b1b);
+}
+
+/* --- the location picker ------------------------------------------------------ */
+
+.pg-map-picker { cursor: grab; background: none; border: 0; }
+.pg-map-picker.leaflet-drag-target,
+.pg-map-picker:active { cursor: grabbing; }
+.pg-map-picker-body {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--pg-map-picker-color);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+}
+.pg-map-picker-body::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: #fff;
+}
+/* A small shadow on the ground under the tip, so it reads as "this spot". */
+.pg-map-picker::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 47px;
+  width: 14px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .3);
+}
+
+/* --- you are here -------------------------------------------------------------- */
+
+.pg-map-you {
+  background: var(--pg-map-you-color);
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 1px 4px rgba(0, 0, 0, .4);
+}
+.pg-map-you::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--pg-map-you-color);
+  animation: pg-map-pulse 2s ease-out infinite;
+}
+@keyframes pg-map-pulse {
+  from { transform: scale(1); opacity: .8; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-map-you::after { animation: none; display: none; }
+}
+.pg-map path.pg-map-accuracy {
+  fill: var(--pg-map-you-color);
+  fill-opacity: .12;
+  stroke: var(--pg-map-you-color);
+  stroke-opacity: .4;
+  stroke-width: 1;
+}
+
+/* --- the course route ------------------------------------------------------------ */
+
+.pg-map path.pg-map-route-casing {
+  stroke: var(--pg-surface, #fff);
+  stroke-opacity: .85;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.pg-map path.pg-map-route {
+  stroke: var(--pg-accent, #1f6f43);
+  stroke-opacity: .95;
+  stroke-width: 4;
+  stroke-dasharray: 2 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+/* --- controls ---------------------------------------------------------------------- */
+
+.pg-map .leaflet-bar {
+  border: 1px solid var(--pg-line, #d9d6cf);
+  border-radius: calc(var(--pg-radius, 12px) * .75);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+  overflow: hidden;
+}
+.pg-map .leaflet-bar a,
+.pg-map.leaflet-touch .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+  background: var(--pg-surface, #fff);
+  color: var(--pg-text, #1b1b1b);
+  border-bottom: 1px solid var(--pg-line, #d9d6cf);
+}
+.pg-map .leaflet-bar a:last-child { border-bottom: 0; }
+.pg-map .leaflet-bar a:hover,
+.pg-map .leaflet-bar a:focus-visible { background: var(--pg-line, #eee); }
+.pg-map .leaflet-bar a.leaflet-disabled { background: var(--pg-surface, #fff); color: var(--pg-muted, #999); opacity: .55; }
+.pg-map.leaflet-touch .leaflet-bar { border: 1px solid var(--pg-line, #d9d6cf); }
+
+.pg-map .leaflet-control-attribution {
+  background: var(--pg-surface, #fff);
+  color: var(--pg-muted, #555);
+  opacity: .88;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-top-left-radius: 6px;
+}
+.pg-map .leaflet-control-attribution a { color: var(--pg-text, #1b1b1b); }
+
+/* No zoom buttons on a static map: it is for looking, not panning. */
+.pg-map--static { cursor: default; }
+
+/* --- dark mode ------------------------------------------------------------------- */
+
+html[data-mode="dark"] .pg-map {
+  background: #1e2226;
+  border-color: var(--pg-line, #3a3f44);
+}
+/* Only the tiles are inverted: pins, route and controls keep their colours. */
+html[data-mode="dark"] .pg-map .leaflet-tile-pane {
+  filter: var(--pg-map-tile-filter, invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7));
+}
+html[data-mode="dark"] .pg-map .leaflet-bar a { background: var(--pg-surface, #24282d); color: var(--pg-text, #eceff1); border-bottom-color: var(--pg-line, #3a3f44); }
+html[data-mode="dark"] .pg-map .leaflet-bar a.leaflet-disabled { background: var(--pg-surface, #24282d); color: var(--pg-muted, #8a9096); }
+html[data-mode="dark"] .pg-map .leaflet-bar a:hover,
+html[data-mode="dark"] .pg-map .leaflet-bar a:focus-visible { background: var(--pg-line, #3a3f44); }
+html[data-mode="dark"] .pg-map .leaflet-bar { border-color: var(--pg-line, #3a3f44); }
+html[data-mode="dark"] .pg-map .leaflet-control-attribution { background: var(--pg-surface, #24282d); color: var(--pg-muted, #a0a6ab); }
+html[data-mode="dark"] .pg-map .leaflet-control-attribution a { color: var(--pg-text, #eceff1); }
+html[data-mode="dark"] .pg-map path.pg-map-route-casing { stroke: #000; stroke-opacity: .55; }

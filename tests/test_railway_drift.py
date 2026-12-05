@@ -128,3 +128,13 @@ def test_export_never_records_secret_values(optional_fields_work):
     drift, unverified = rs.compare(EXPECTED, snap)
     assert drift == []
     assert len(unverified) == (0 if optional_fields_work else 2)
+
+
+def test_leftover_bootstrap_password_is_a_reminder_outside_testing():
+    prod = good_snapshot("production")
+    prod["variables"]["names"].append("ADMIN_BOOTSTRAP_PASSWORD")
+    drift, unverified = rs.compare(EXPECTED, prod)
+    assert drift == [] and any("ADMIN_BOOTSTRAP_PASSWORD" in u for u in unverified)
+    testing = good_snapshot("testing")
+    testing["variables"]["names"].append("ADMIN_BOOTSTRAP_PASSWORD")
+    assert rs.compare(EXPECTED, testing) == ([], [])

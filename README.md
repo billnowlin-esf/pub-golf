@@ -1,87 +1,75 @@
 # Pub Golf
 
-A progressive web app for keeping score at pub golf. The repository holds a
-FastAPI backend (SQLite on a persistent volume) and a vanilla-JS front end
-with no build step, deployed to Railway.
+Plan a pub golf round and keep score while you play.
 
-The backend scaffold is in place. Game features and the front end are not built yet.
+- **Games:** set up a course (bars, drinks, pars), a player list and the
+  penalties, then start. Past games stay as scorecards, and a new game can
+  copy an old one.
+- **Scoring:** anyone signed in can score for anyone. Strokes are sips and the
+  lowest total against par wins. Scores entered with no signal are kept on the
+  phone and sent later. Other phones update on their own.
+- **The tab:** note what each hole's drinks cost and who paid; the Board adds
+  it up.
+- **Bars:** a shared list with a map of Chicago.
+- **Crew:** an invite link and QR code, and a log of who changed what.
+- **Looks:** light, dark or follow the phone, plus a festive theme shared by
+  everyone.
 
-## Layout
+Built on the [PWA template](docs/TEMPLATE.md) (its version is in `core/template_version.py`):
+a FastAPI backend with SQLite on a Railway volume and a no-build vanilla JS
+client that works offline.
 
-```
-app/
-  main.py          ASGI entry point (uvicorn app.main:app), startup sequence, lifespan
-  version.py       VERSION and MIN_CLIENT_BUILD (single source of truth)
-  config.py        settings from environment variables; refuses bad config
-  schema.py        declarative tables; startup adds missing tables and columns
-  db.py            SQLite (WAL) connections, migration, single-writer lock
-  crypto.py        AES-GCM field encryption and backup-file encryption
-  backup.py        one encrypted copy of the database, refreshed on a timer
-  security.py      Argon2id passwords, HMAC-signed session tokens
-  ratelimit.py     per-IP and per-user sliding-window limits
-  clientip.py      client IP from X-Forwarded-For, trusted proxies only
-  fence.py         per-device sequence fence for offline edits
-  middleware.py    startup gate (/api 503 until ready), Cache-Control policy
-  deps.py          shared FastAPI dependencies (db, current user, guards)
-  routes/          health, meta, auth, account, admin, testing (reset)
-static/            app shell (placeholder), js/version.js (CLIENT_BUILD), changelog.json
-scripts/           check_version.py, install-hooks.sh, generate_keys.py, restore_backup.py,
-                   railway_settings.py (export/check Railway settings against railway.json)
-deploy/            railway-settings/<env>.json: committed exports of live Railway settings
-.githooks/         pre-commit hook enforcing the version bump
-tests/             pytest suite
-docs/DEPLOYMENT.md Railway settings, variables, drift check, verification checklist
-```
-
-## Local development
+Map tiles and bar search come from [OpenStreetMap](https://www.openstreetmap.org/copyright)
+through the app's own server (`app/maps.py`), so phones only ever talk to this
+app. [Leaflet](https://leafletjs.com) draws the map and is vendored in
+`static/app/vendor/leaflet/`.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-scripts/install-hooks.sh                 # once per clone: git doesn't clone hooks
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+scripts/install-hooks.sh        # once per clone
 .venv/bin/uvicorn app.main:app --no-proxy-headers --port 8080 --reload
 .venv/bin/python -m pytest
 ```
 
-With no environment variables set, the app runs as `APP_ENV=development`:
-throwaway keys, data in `./data/`, and non-Secure cookies. Sessions do not
-survive a restart in this mode.
+## Branches
 
-## Endpoints so far
+Changes go feature branch → pull request into **`staging`** → check on the
+staging deployment → pull request from `staging` into **`main`**. Each branch
+deploys its own Railway environment on every push. Merge with a merge commit,
+never squash or rebase ([why](docs/DEPLOYMENT.md#branches-and-environments)).
 
-| Method | Path                  | Notes |
-|--------|-----------------------|-------|
-| GET    | `/health/live`        | 200 as soon as the process is up (Railway health check) |
-| GET    | `/health/ready`       | 200 only once migrations are done |
-| GET    | `/api/meta/version`   | `{version, min_client_build}` |
-| POST   | `/api/auth/register`  | `{username, password, display_name?}` → sets session cookie |
-| POST   | `/api/auth/login`     | `{username, password}` → sets session cookie |
-| POST   | `/api/auth/logout`    | revokes the session server-side |
-| GET    | `/api/account/me`     | current user |
-| GET    | `/api/admin/stats`    | admins only |
-| POST   | `/api/testing/reset`  | exists only when `ENABLE_TEST_RESET=1` and `APP_ENV=testing` |
+| Branch    | Railway deployment | `APP_ENV`    |
+|-----------|--------------------|--------------|
+| `staging` | staging            | `staging`    |
+| `main`    | main               | `production` |
 
-Every `/api` response carries `X-App-Version` and `X-Min-Client-Build`.
+Versions stay in 0.x until Pub Golf's first finished release, which will be 1.0.0.
 
-## Rules for every change
+## Addresses
 
-- **Bump the version.** Any change under `app/`, `static/`, or to the deploy
-  files bumps at least the patch number in `app/version.py`. It must match
-  `CLIENT_BUILD` in `static/js/version.js` and have a newest-first entry in
-  `static/changelog.json`. The pre-commit hook enforces this. Once a service
-  worker exists (`static/sw.js`), its `CACHE` name must end with the version.
-- **Schema changes go in `app/schema.py`.** They are additive only: new tables,
-  new nullable columns, or NOT NULL columns with a constant DEFAULT. Never
-  rename or drop columns there.
-- **Sensitive columns** store `FieldCipher` ciphertext and use an `_enc` suffix.
-- **Offline writes** from the client's outbox should carry a client-generated
-  ID (so retried creates are idempotent) and a per-device sequence number
-  checked with `app.fence.check_and_advance` (so older edits never overwrite
-  newer ones).
-- **Never commit secrets.** See `.env.example` for variable names and
-  `docs/DEPLOYMENT.md` for where values go.
-- **One process only.** Never add `--workers`, and never scale replicas.
-- **Railway settings live on the services.** `railway.json` is the written
-  record. After changing a service setting, run
-  `scripts/railway_settings.py export --env <env>` and commit the snapshot.
-- **`main` deploys to testing on every push.** Don't also deploy manually.
+| Environment | Address |
+|-------------|---------|
+| staging     | https://web-staging-65459c14.up.railway.app |
+| production  | https://pubgolf.billnowlin.com |
+
+`billnowlin.com` is managed in Squarespace. To connect the production address:
+
+1. In Railway, open the **production** environment, then the service's
+   **Settings → Public Networking**. Click **+ Custom Domain**, enter
+   `pubgolf.billnowlin.com`, and choose the same port as the existing domain.
+   Railway then shows a CNAME record and a TXT record.
+2. In Squarespace, go to **Domains → billnowlin.com → DNS → DNS Settings →
+   Custom records → Add record**. Add each record Railway showed. In
+   **Name**, leave off `.billnowlin.com`, because Squarespace adds it: the
+   CNAME's name is `pubgolf`. Paste the value into **Data** for the CNAME, or
+   **Text** for the TXT.
+3. Wait for the green check in Railway. DNS can take up to 48 hours to spread,
+   and the certificate usually follows within an hour of that.
+
+Production serves the app only once `staging` has been merged into `main`.
+More detail: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#5-domain-deploy-and-check).
+
+- [docs/TEMPLATE.md](docs/TEMPLATE.md): how the app is laid out, where your code goes, the
+  rules for every change, and how to pull template updates.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): setting up Railway.
+- [CLAUDE.md](CLAUDE.md): current state, open questions and gotchas, for whoever works on it next.

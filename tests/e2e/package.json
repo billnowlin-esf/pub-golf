@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "Browser end-to-end check (tests/e2e/run.js). Kept out of the repository root so Railpack still builds the app as Python.",
+  "scripts": { "e2e": "node run.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

@@ -1,0 +1,94 @@
+[
+  {
+    "version": "0.4.1",
+    "date": "2026-12-05",
+    "changes": [
+      "A big group can play at once: each signed-in phone now has its own request limit (600 a minute) instead of everyone sharing one. Before, scores, map tiles and live updates from the whole group counted against a single limit of 600 a minute.",
+      "Template 1.0.4: signed-in requests are rate limited per session; the service worker leaves event streams alone, so a live connection can no longer hold up an update."
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-05",
+    "changes": [
+      "The tab: on any hole, tap \"Add the tab\" to note what the drinks cost in dollars and which player paid. Either one can be filled in on its own, by anyone, during the round or after it.",
+      "The Board has a new card, The tab: every hole's amount and payer, the total, and how much each player has put in. Tap a hole there to add or fix it. Changes to the tab show up in the activity log."
+    ]
+  },
+  {
+    "version": "0.3.1",
+    "date": "2026-12-05",
+    "changes": [
+      "A score tapped just before the app is closed or reloaded is no longer lost: it is kept on the phone and sent the next time the app opens.",
+      "Saving a note no longer changes the score. Before, a note saved on a phone that hadn't caught up could wipe a score entered on another phone.",
+      "The Back button works as expected after one sheet opens another, and after creating a game.",
+      "The map can no longer slow the rest of the app down when OpenStreetMap is slow or unreachable. Map tiles stop at zoom 18 and are enlarged past that, and a tile that fails is tried once more.",
+      "Limits that can't be worked around by adding and removing: 300 games, and the per-game limits on holes, players and penalties now count removed ones too. A score is at least 1.",
+      "Phones on iOS 16.0 and 16.1 now show the live-game and winner cards properly. Small buttons are easier to hit, keyboard focus stays where it was after a score changes, and a few colours have more contrast."
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-05",
+    "changes": [
+      "Games: plan a pub golf round (a course of bars with a drink and a par for each hole, a player list, and the penalties and rewards in play), start it, and keep score while you play. Players are just names; a name can be linked to an account. Past games stay as scorecards, and a new game can copy an old one's course and players.",
+      "Scoring: tap + or - beside a name, or tap the name for a number pad, quick penalties and an optional note. Anyone signed in can score for anyone. Lowest total against par wins and ties share a place. The Board tab shows the leaderboard and the full scorecard.",
+      "Scores entered with no signal are kept on the phone and sent when it's back. Other phones update on their own, without a refresh.",
+      "Bars: a shared list of bars with a map of Chicago. Find a bar by name or drop a pin, see a game's route with walking distances, and open directions. Map data comes from OpenStreetMap through this app's own server.",
+      "Crew: invite people with a link or a QR code, see who has an account, and read the log of who changed what. Every signed-in user can do all of it.",
+      "A new look built for phones: tabs along the bottom, light and dark modes or follow the phone (Settings), and a festive theme shared by everyone (Christmas, Thanksgiving, Halloween, St Patrick's Day or none) that changes on every phone at once with a short fade."
+    ]
+  },
+  {
+    "version": "0.2.3",
+    "date": "2026-12-05",
+    "changes": [
+      "Template 1.0.3: up to 60 new accounts per hour can be created from one address (was 10), so a group can sign up together at the first bar."
+    ]
+  },
+  {
+    "version": "0.2.2",
+    "date": "2026-12-05",
+    "changes": [
+      "Template 1.0.2: browsers are told to always use HTTPS for this site (Strict-Transport-Security), with an HTTPS redirect as a backstop to Railway's own."
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2026-12-05",
+    "changes": [
+      "Template 1.0.1: CI also runs on the staging branch; the docs describe the staging -> main flow (pull requests into staging first, merge commits only)."
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-05",
+    "changes": [
+      "Rebuilt on the PWA template 1.0.0: the app now has a front end (sign-in, register, admin setup, account, Admin > Logs and Users), installs to the home screen, opens offline, queues changes until the server takes them, and shows an update screen when the server needs a newer version. Adds change password, sign out everywhere and delete account (the owner can't be deleted), a Content-Security-Policy, and refusal of writes from outdated clients. The database (pubgolf.db) and backup file names are unchanged; old backups still restore."
+    ]
+  },
+  {
+    "version": "0.1.2",
+    "date": "2026-12-05",
+    "changes": [
+      "Add the event log behind Admin > Logs: system, auth, admin, security and testing events, IPs encrypted at rest, retention pruning (LOG_RETENTION_DAYS). New endpoint GET /api/admin/logs.",
+      "Add first-admin bootstrap with ADMIN_BOOTSTRAP_PASSWORD, required only while no admin exists. The bootstrapped admin is the protected owner, enforced by database triggers.",
+      "Add admin user list and grant/revoke admin endpoints; admin stats now show backup status."
+    ]
+  },
+  {
+    "version": "0.1.1",
+    "date": "2026-12-05",
+    "changes": [
+      "Add LOG_PROXY_PEERS (testing only, temporary): logs each request's socket peer and forwarding headers to find Railway's proxy range for TRUSTED_PROXIES.",
+      "Add scripts/railway_settings.py and a drift test comparing exported Railway service settings with railway.json."
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-05",
+    "changes": [
+      "Initial backend scaffold: FastAPI app, SQLite (WAL) with automatic migrations, startup gate, health endpoints, sign-in with signed session cookies, per-user and per-IP rate limiting, field encryption helpers, timed encrypted database backup, testing-only reset endpoint."
+    ]
+  }
+]

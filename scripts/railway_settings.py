@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Keep Railway's stored service settings and railway.json from drifting apart.
 
-For Pub Golf the settings stored on each Railway service are the source of
-truth (the project was created after Railway stopped using railway.json for
-new projects). railway.json is the written record of what they should be.
+The settings stored on each Railway service are the source of truth (projects
+created after Railway stopped using railway.json for new projects never read
+it). railway.json is the written record of what they should be.
 
 Railway has no dashboard export, so this script builds a snapshot from
 Railway's public GraphQL API:
@@ -49,7 +49,7 @@ SETTING_FIELDS = ("builder", "startCommand", "healthcheckPath", "healthcheckTime
 VALUE_ALLOWLIST = frozenset({
     "APP_ENV", "ENABLE_TEST_RESET", "LOG_PROXY_PEERS",
     "RAILWAY_DEPLOYMENT_OVERLAP_SECONDS", "RAILWAY_DEPLOYMENT_DRAINING_SECONDS",
-    "BACKUP_INTERVAL_SECONDS", "SESSION_TTL_SECONDS", "LOG_LEVEL",
+    "BACKUP_INTERVAL_SECONDS", "SESSION_TTL_SECONDS", "LOG_LEVEL", "LOG_RETENTION_DAYS",
 })
 REQUIRED_VARIABLES = ("APP_ENV", "SESSION_SIGNING_KEY", "FIELD_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_KEY",
                       "RAILWAY_DEPLOYMENT_OVERLAP_SECONDS", "RAILWAY_DEPLOYMENT_DRAINING_SECONDS")
@@ -124,6 +124,9 @@ def compare(expected: dict, snapshot: dict) -> tuple[list[str], list[str]]:
         for name in TESTING_ONLY_VARIABLES:
             if name in names:
                 drift.append(f"{env}: {name} must only be set on testing")
+    if env != "testing" and "ADMIN_BOOTSTRAP_PASSWORD" in names:
+        unverified.append(f"{env}: ADMIN_BOOTSTRAP_PASSWORD is set; remove it once the owner has bootstrapped "
+                          "(Admin > Logs shows bootstrap_password_still_set when it is safe to)")
     if "APP_ENV" in values and values["APP_ENV"] != env:
         drift.append(f"{env}: APP_ENV is {values['APP_ENV']!r}")
     for name, want in expected["variable_values"].items():
@@ -146,7 +149,7 @@ def http_graphql(token: str) -> GraphQL:
             API_URL,
             data=json.dumps({"query": query, "variables": variables}).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}",
-                     "User-Agent": "pubgolf-settings-check"},
+                     "User-Agent": "railway-settings-check"},
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:

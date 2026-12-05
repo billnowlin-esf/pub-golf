@@ -1,0 +1,65 @@
+/* Crew: people, invites, and the activity log. Shared pieces are in app.css. */
+
+/* People | Activity: full-size touch targets. */
+.pg-crew-tabs button { min-height: 2.75rem; }
+
+/* Invite card */
+.pg-crew-invite > h2 .pg-icon { color: var(--pg-accent); }
+.pg-crew-lead { margin: 0; }
+.pg-crew-link {
+  margin: 0; padding: .5rem .75rem; border-radius: var(--pg-radius-sm); background: var(--pg-surface-2);
+  color: var(--pg-muted); font: 600 .88rem/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+}
+.pg-crew-invite-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.pg-crew-invite-actions > :first-child { grid-column: 1 / -1; }
+.pg-crew-invite-actions .pg-btn { min-width: 0; padding-left: .6rem; padding-right: .6rem; gap: .35rem; }
+.pg-crew-invite-actions .pg-btn span { overflow: hidden; text-overflow: ellipsis; }
+
+.pg-crew-chips { gap: .35rem; }
+.pg-crew-pad { padding: 0 1rem 1rem; }
+.pg-crew-foot { padding-top: .75rem; border-top: 1px solid var(--pg-line); }
+.pg-crew-center { text-align: center; }
+
+/* The QR code stays black on white in every theme, so it always scans. */
+.pg-crew-qr {
+  justify-self: center; width: min(100%, 18.5rem); padding: .9rem; border-radius: var(--pg-radius);
+  background: #fff; border: 1px solid var(--pg-line); box-shadow: var(--pg-shadow);
+}
+.pg-crew-qr .pg-qr { display: block; width: 100%; height: auto; }
+.pg-crew-qr .pg-qr-bg { fill: #fff; }
+.pg-crew-qr .pg-qr-fg { fill: #000; }
+.pg-crew-qr-sheet .pg-crew-link { text-align: center; }
+
+/* Activity */
+.pg-log-scope button.pg-chip { min-height: 2.75rem; padding: .3rem 1rem; }
+.pg-log-scope button.pg-chip:not(.accent) { background: var(--pg-surface); border: 1px solid var(--pg-line); color: var(--pg-muted); }
+.pg-log-notices:empty { display: none; }
+.pg-log-notices { padding: .75rem .75rem 0; }
+.pg-log-sheet .pg-log-notices { padding: 0 0 .75rem; }
+.pg-log-card .pg-loading { padding: 2rem 1rem; }
+.pg-log-card .pg-log-box > .pg-stack { padding: 1rem; }
+.pg-log-sheet .pg-log-box > .pg-stack { padding: .5rem 0; }
+
+.pg-log-item { position: relative; }
+.pg-log-row { align-items: flex-start; }
+.pg-log-row > .pg-avatar { margin-top: .1rem; }
+.pg-log-row .pg-row-main strong { font-weight: 600; line-height: 1.35; }
+.pg-log-row .pg-row-main small { line-height: 1.35; }
+.pg-log-who { font-weight: 650; color: var(--pg-text); }
+.pg-log-time { white-space: nowrap; }
+.pg-log-level { padding: .05rem .45rem; margin-right: .4rem; font-size: .72rem; vertical-align: .05rem; }
+.pg-log-system { background: var(--pg-surface-2); color: var(--pg-muted); }
+.pg-log-system .pg-icon { width: .95rem; height: .95rem; }
+
+/* Warnings and errors: a coloured edge as well as the chip. */
+.pg-log-warn::before, .pg-log-bad::before {
+  content: ""; position: absolute; left: 0; top: .5rem; bottom: .5rem; width: 4px; border-radius: 0 4px 4px 0;
+}
+.pg-log-warn::before { background: var(--pg-warn); }
+.pg-log-bad::before { background: var(--pg-bad); }
+.pg-log-sheet .pg-log-warn .pg-log-row, .pg-log-sheet .pg-log-bad .pg-log-row { padding-left: .75rem; }
+
+.pg-log-more { padding: .75rem 1rem 1rem; border-top: 1px solid var(--pg-line); }
+.pg-log-sheet .pg-log-more { padding: .75rem 0 0; }
+.pg-log-sheet .pg-empty { padding: 1.5rem .5rem; }
