@@ -48,6 +48,118 @@ With no environment variables set, the app runs as `APP_ENV=development`:
 throwaway keys, data in `./data/`, and non-Secure cookies. Sessions do not
 survive a restart in this mode.
 
+## Deploying to Railway
+
+Railway doesn't read `railway.json` for projects created after 28 August
+2026, so every setting below is entered on the Railway service itself.
+`railway.json` is kept as the written record of those settings.
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) has the full reference.
+
+### 1. Create the service
+
+1. In Railway, create a project and deploy from this GitHub repository.
+2. In the service's settings, set the source branch to **`main`** with
+   automatic deploys on. Every push to `main` deploys. Don't also press
+   Deploy or Redeploy after a push: it restarts the service a second time.
+
+### 2. Service settings
+
+| Setting              | Value |
+|----------------------|-------|
+| Builder              | Railpack |
+| Start command        | `uvicorn app.main:app --no-proxy-headers --host 0.0.0.0 --port ${PORT:-8080}` |
+| Health check path    | `/health/live` |
+| Health check timeout | `300` |
+| Restart policy       | On failure, max 5 retries |
+| Replicas             | 1 |
+| Pre-deploy command   | none (migrations run when the app starts) |
+
+Don't add a memory limit, and don't set `RAILPACK_PYTHON_VERSION`: the
+Python version comes from `.python-version`.
+
+### 3. Volume
+
+Attach a volume to the service and mount it at **`/data`**. The app finds it
+through `RAILWAY_VOLUME_MOUNT_PATH`, which Railway sets, and keeps the
+database, its encrypted backup and a lock file there.
+
+- Don't mount it at `/app`: that's where Railpack puts the code.
+- Don't set `DATA_DIR`. It would override the volume path.
+- If the app logs `no persistent volume`, the volume isn't attached.
+
+### 4. Variables
+
+Generate the three keys. Either command prints fresh values:
+
+```sh
+python3 scripts/generate_keys.py          # prints all three
+openssl rand -base64 32 | tr '+/' '-_'    # one key per run
+```
+
+Then add these service variables:
+
+| Variable | Value | Notes |
+|----------|-------|-------|
+| `APP_ENV` | `testing` | `testing` while you build; a production environment uses `production` |
+| `SESSION_SIGNING_KEY` | generated | Changing it signs everyone out |
+| `FIELD_ENCRYPTION_KEY` | generated | Keep a copy in a password manager: data encrypted with it is lost without it |
+| `BACKUP_ENCRYPTION_KEY` | generated | Keep a copy too: backups can't be restored without it |
+| `ADMIN_BOOTSTRAP_PASSWORD` | 16+ characters | Lets you create the first admin. The app won't start without it while no admin exists |
+| `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS` | `0` | Read by Railway: the old release stops before the new one starts |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15` | Read by Railway: time to write a final backup on shutdown |
+
+Optional, on a `testing` environment only (the app refuses them anywhere else):
+
+| Variable | Value | Notes |
+|----------|-------|-------|
+| `ENABLE_TEST_RESET` | `1` | Enables `POST /api/testing/reset`, which wipes the database |
+| `LOG_PROXY_PEERS` | `1` | Temporary: helps find the value for `TRUSTED_PROXIES` |
+
+Leave `TRUSTED_PROXIES` unset for now (see
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#trusted_proxies-leave-it-empty-until-the-range-is-known)),
+and don't set `PORT` or `DATA_DIR`. Never commit any of these values, and
+give every environment its own.
+
+### 5. Domain, deploy and check
+
+1. In the service's networking settings, generate a public domain. If Railway
+   asks for a port, use the one in the deploy log line `Uvicorn running on
+   http://0.0.0.0:<port>`.
+2. Deploy by pushing to `main`, or wait for the first automatic deploy.
+3. Open `https://<your-domain>/health/live`: it should return
+   `{"status":"live"}`. Then open `/health/ready`: it should return
+   `{"status":"ready","version":"..."}`.
+
+If the deployment keeps restarting, the deploy log names the problem: a
+missing variable, a missing volume, or a missing `ADMIN_BOOTSTRAP_PASSWORD`.
+
+### 6. Create the owner account
+
+There's no front end yet, so use `curl`:
+
+```sh
+APP=https://<your-domain>
+curl -c jar.txt -H 'Content-Type: application/json' \
+  -d '{"username":"you","password":"a long password"}' $APP/api/auth/register
+curl -b jar.txt -H 'Content-Type: application/json' \
+  -d '{"bootstrap_password":"<ADMIN_BOOTSTRAP_PASSWORD>"}' $APP/api/admin/bootstrap
+rm jar.txt
+```
+
+That account becomes admin and the protected owner. On a `testing`
+environment, keep `ADMIN_BOOTSTRAP_PASSWORD`: the reset endpoint deletes
+every account, including the owner. On staging or production, remove it once
+the owner exists.
+
+### 7. Afterwards
+
+- **`TRUSTED_PROXIES`:** follow the procedure in `docs/DEPLOYMENT.md` to find
+  Railway's proxy range.
+- **Drift check:** after any change to the service's settings, run
+  `scripts/railway_settings.py export --env <env>` and commit the snapshot.
+- **More environments:** to add staging or production, repeat these steps
+  with a new volume and new keys. Never share them between environments.
+
 ## Endpoints so far
 
 | Method | Path                  | Notes |
