@@ -10,7 +10,7 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   play. It is built on `billnowlin-esf/pwa-template`, which is the git remote
   `template`. The app version is in `app/version.py`; the template version is
   in `core/template_version.py`.
-- **The first playable version is on `staging` (0.4.x):**
+- **The first playable version (0.4.x) is on `staging` and in production:**
   - **Games:** plan a game (course, players, penalties), start it, score it,
     finish it. Past games stay as scorecards, and a new game can copy an old
     one's course and players.
@@ -56,7 +56,9 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   - `bars.py`, `crew.py`, `settings.py`: the bar directory, people and
     activity, the shared theme.
   - `live.py`: the stream that tells open phones something changed.
-  - `maps.py`: the OpenStreetMap tile and search proxy, with caches.
+  - `maps.py`: the OpenStreetMap tile and search proxy, with caches. A
+    search that finds nothing is retried in up to three simpler forms
+    (`_simpler`), and the answer says which form matched.
   - `schema.py`: the tables. Ids are client-chosen UUIDs and rows are
     soft-deleted.
 - **Client (`static/app/`):**
@@ -131,9 +133,9 @@ The owner has also said:
 - **There is no testing environment.** `ENABLE_TEST_RESET` and
   `LOG_PROXY_PEERS` are refused unless `APP_ENV=testing`, so neither can be
   used yet.
-- **`main` lags behind.** It still holds the first backend scaffold (0.1.1),
-  so production serves the app only after the first pull request from
-  `staging` into `main`.
+- **Production runs the app.** The first pull request from `staging` into
+  `main` was merged at 0.4.1, and production upgraded from the 0.1.1 scaffold
+  on its own. `main` only moves by pull requests from `staging`.
 - **The owner is claimed on staging.** The owner registered an account and
   used Admin setup.
 - **Railway shared variables are per environment.** Staging can't reference
@@ -181,18 +183,9 @@ The owner has also said:
 
 These are dashboard jobs; remind the owner rather than working around them.
 
-- **Before the first `staging` → `main` merge, set
-  `ADMIN_BOOTSTRAP_PASSWORD` on production** (16+ characters, its own value).
-  - With no admin in the database and no bootstrap password, this code exits
-    at startup on a deployed environment. The 0.1.1 code on `main` had no way
-    to make an admin, so production has none.
-  - After the deploy: register on production, claim the owner in Admin setup,
-    then remove the variable.
-  - Checked locally: a 0.1.1 database upgrades cleanly and its accounts can
-    still sign in. Everyone is signed out once, because the session cookie
-    has a new name.
-- `APP_ENV=production` looks set on production already. `/api/docs` answers
-  404 there, which the code does only in production. Confirm in the dashboard.
+- **On production:** register, claim the owner in Admin setup, then remove
+  `ADMIN_BOOTSTRAP_PASSWORD`. Production started on 0.4.1, so the variable is
+  set there. Whether the owner has been claimed is not confirmed.
 - Remove `ADMIN_BOOTSTRAP_PASSWORD` from staging. The owner is claimed, and
   Admin > Logs warns until it's removed.
 - No Railway settings snapshot is committed yet, so the snapshot test skips.
@@ -249,6 +242,11 @@ These are dashboard jobs; remind the owner rather than working around them.
   share the thread pool with scoring. Only a few OpenStreetMap requests run
   at once, the rest answer 503 quickly, and there is an hourly tile budget.
   Map tiles also count toward each phone's API rate limit.
+- **Place search matches a place's exact name in OpenStreetMap.** That is
+  why `maps.py` retries with simpler forms. Searches go out one at a time,
+  1.1 seconds apart, so a search that finds nothing can take about five
+  seconds. Some holes aren't places at all ("Red Line Slammer"): the bar
+  sheet lets people tap the map to place the pin.
 - **The live stream (`/api/live`) is opened with POST. Keep it that way.**
   - Service workers from before 0.4.1 answer every GET under `/api/`
     themselves. A stream held open through one keeps it busy, so a new

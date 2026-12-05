@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.4.2",
+    "date": "2026-12-05",
+    "changes": [
+      "Finding a bar on the map is more forgiving. When nothing on the map has exactly the name you typed, the search tries simpler versions of it: \"Landmark Movie Theater\" now finds Landmark Century Cinema, and \"Red line slammer\" offers the Red Line stations. The bar keeps the name you gave it.",
+      "The search box on the Bars list only looks through your crew's bars. When it finds nothing, it now offers to add what you typed and looks it up on the map straight away.",
+      "When the map has nothing at all for a name, the message says what to do next: search for the address or a place next to it, or tap the map to put the pin there yourself."
+    ]
+  },
+  {
     "version": "0.4.1",
     "date": "2026-12-05",
     "changes": [
