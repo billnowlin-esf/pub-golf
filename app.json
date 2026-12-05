@@ -1,13 +1,17 @@
 {
-  "name": "PWA Template",
-  "short_name": "Template",
-  "slug": "pwa-template",
-  "description": "A starting point for offline-capable progressive web apps.",
-  "theme_color": "#2f6f4f",
+  "name": "Pub Golf",
+  "short_name": "Pub Golf",
+  "slug": "pubgolf",
+  "description": "Keep score at pub golf.",
+  "theme_color": "#1f6f43",
   "background_color": "#ffffff",
-  "is_template": true,
+  "is_template": false,
   "client": {
-    "scripts": ["/app/example/list.js", "/app/home.js"],
-    "styles": ["/app/app.css"]
+    "scripts": [
+      "/app/home.js"
+    ],
+    "styles": [
+      "/app/app.css"
+    ]
   }
 }
