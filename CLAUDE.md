@@ -75,14 +75,14 @@ The owner has also said:
 | Railway environment | Branch    | `APP_ENV`    | Address |
 |---------------------|-----------|--------------|---------|
 | staging             | `staging` | `staging`    | https://web-staging-65459c14.up.railway.app |
-| production          | `main`    | `production` | https://pubgolf.billnowlin.com (DNS at Squarespace, being set up) |
+| production          | `main`    | `production` | https://pubgolf.billnowlin.com (DNS at Squarespace; live) |
 
 - **There is no testing environment.** `ENABLE_TEST_RESET` and
   `LOG_PROXY_PEERS` are refused unless `APP_ENV=testing`, so neither can be
   used yet.
-- **`main` lags behind.** It still holds the first backend scaffold, so
-  production serves the app only after the first pull request from `staging`
-  into `main`.
+- **`main` lags behind.** It still holds the first backend scaffold (0.1.1),
+  so production serves the app only after the first pull request from
+  `staging` into `main`.
 - **The owner is claimed on staging.** The owner registered an account and
   used Admin setup.
 - **Railway shared variables are per environment.** Staging can't reference
@@ -139,8 +139,6 @@ These are dashboard jobs; remind the owner rather than working around them.
   `staging` → `main` pull request.
 - Remove `ADMIN_BOOTSTRAP_PASSWORD` from staging. The owner is claimed, and
   Admin > Logs warns until it's removed.
-- Add the custom domain `pubgolf.billnowlin.com` to production. The steps are
-  in README.md → Addresses.
 - No Railway settings snapshot is committed yet, so the snapshot test skips.
   `scripts/railway_settings.py export` needs a Railway token in the owner's
   shell.
