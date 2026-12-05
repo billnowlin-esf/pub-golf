@@ -15,8 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.config import _decode_key  # noqa: E402
-from app.crypto import decrypt_file  # noqa: E402
+from core.config import _decode_key  # noqa: E402
+from core.crypto import decrypt_file  # noqa: E402
 
 
 def main() -> int:

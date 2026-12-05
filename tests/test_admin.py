@@ -1,27 +1,10 @@
 import sqlite3
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app import db
-from app.main import _backup_once
-
-BOOT = "bootstrap-secret-123456"
-
-
-def register(client, username, password="long enough pw"):
-    r = client.post("/api/auth/register", json={"username": username, "password": password})
-    assert r.status_code == 201, r.text
-    return r.json()["id"]
-
-
-def second_client(client):
-    """Another browser on the same running app (no second lifespan)."""
-    return TestClient(client.app, base_url="http://testserver")
-
-
-def db_conn(client):
-    return db.connect(client.app.state.pg.settings.db_path)
+from core import db
+from core.main import _backup_once
+from tests.helpers import BOOT, db_conn, register, second_client
 
 
 @pytest.fixture
@@ -85,7 +68,7 @@ def test_deployed_env_without_admin_requires_bootstrap_password(make_client, tmp
 
 
 def test_short_bootstrap_password_refused():
-    from app.config import ConfigError, load_settings
+    from core.config import ConfigError, load_settings
     with pytest.raises(ConfigError, match="at least 16"):
         load_settings({"ADMIN_BOOTSTRAP_PASSWORD": "short"})
 
@@ -141,7 +124,7 @@ def test_reset_removes_owner_and_restores_triggers(make_client):
 
 
 def test_changed_trigger_is_replaced(tmp_path, monkeypatch):
-    from app import schema
+    from core import schema
     conn = db.connect(tmp_path / "t.db")
     db.migrate(conn, "0.1.0")
     changed = dict(schema.TRIGGERS)
@@ -221,12 +204,12 @@ def test_cross_origin_refusal_is_logged(owner):
 
 
 def test_backup_status_and_failures_visible(owner, monkeypatch):
-    st = owner.app.state.pg
+    st = owner.app.state.core
     assert owner.get("/api/admin/stats").json()["last_backup_at"] is None
     _backup_once(st)
     assert owner.get("/api/admin/stats").json()["last_backup_at"] is not None
 
-    import app.main as main
+    import core.main as main
     monkeypatch.setattr(main, "write_encrypted_backup", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
     with pytest.raises(OSError):
         _backup_once(st)
@@ -237,7 +220,7 @@ def test_backup_status_and_failures_visible(owner, monkeypatch):
 def test_old_events_are_pruned(owner):
     conn = db_conn(owner)
     conn.execute("INSERT INTO event_log (at, level, category, event) VALUES (1, 'info', 'system', 'ancient')")
-    from app.eventlog import EventLog
+    from core.eventlog import EventLog
     assert EventLog.prune(conn, 90) == 1
     assert conn.execute("SELECT COUNT(*) FROM event_log WHERE event = 'ancient'").fetchone()[0] == 0
 

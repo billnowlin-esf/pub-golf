@@ -1,0 +1,13 @@
+{
+  "name": "PWA Template",
+  "short_name": "Template",
+  "slug": "pwa-template",
+  "description": "A starting point for offline-capable progressive web apps.",
+  "theme_color": "#2f6f4f",
+  "background_color": "#ffffff",
+  "is_template": true,
+  "client": {
+    "scripts": ["/app/example/list.js", "/app/home.js"],
+    "styles": ["/app/app.css"]
+  }
+}

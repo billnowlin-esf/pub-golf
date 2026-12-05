@@ -5,8 +5,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import load_settings
-from app.main import create_app
+from core.config import load_settings
+from core.main import create_app
 
 
 def key() -> str:

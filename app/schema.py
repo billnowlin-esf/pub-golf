@@ -1,96 +1,32 @@
-"""Declarative schema. Startup migration makes the database match it.
+"""App-owned tables. Startup migration merges these with the core tables.
 
-Migrations are additive and automatic: on startup, missing tables are created
-and missing columns are added. To change the schema, edit this file.
+Same rules as core/schema.py: additive only, new columns nullable or NOT NULL
+with a constant DEFAULT, never rename or drop. Table, index and trigger
+names must not collide with core ones (startup refuses if they do).
 
-Rules for columns added to a table that already exists in a deployed database
-(SQLite's ALTER TABLE ADD COLUMN limits):
-  * no PRIMARY KEY or UNIQUE; add a unique index under INDEXES instead
-  * NOT NULL only together with a constant DEFAULT
-  * never rename or drop a column here; that needs a hand-written migration
-
-Columns holding sensitive data store ciphertext from app.crypto.FieldCipher.
-Name them with an `_enc` suffix so they are easy to spot.
+A foreign key to users(id) should say ON DELETE SET NULL or CASCADE, because
+users can delete their accounts.
 """
 
-from __future__ import annotations
-
-# table name -> ordered list of (column name, column definition)
 TABLES: dict[str, list[tuple[str, str]]] = {
-    "meta": [
-        ("key", "TEXT PRIMARY KEY"),
-        ("value", "TEXT NOT NULL"),
-    ],
-    "users": [
-        ("id", "INTEGER PRIMARY KEY"),
-        ("username", "TEXT NOT NULL"),
-        ("username_norm", "TEXT NOT NULL"),
-        ("display_name", "TEXT NOT NULL DEFAULT ''"),
-        ("password_hash", "TEXT NOT NULL"),
-        ("is_admin", "INTEGER NOT NULL DEFAULT 0"),
+    # Example feature (app/example). new_app.py removes it for a new app.
+    "example_items": [
+        ("id", "TEXT PRIMARY KEY"),  # client-generated UUID, so a retried create is idempotent
+        ("text", "TEXT NOT NULL"),
+        ("done", "INTEGER NOT NULL DEFAULT 0"),
+        ("created_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
         ("created_at", "INTEGER NOT NULL"),
+        ("updated_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
         ("updated_at", "INTEGER NOT NULL"),
-        # The protected owner: the admin created by bootstrap. See TRIGGERS.
-        ("is_owner", "INTEGER NOT NULL DEFAULT 0"),
-    ],
-    "sessions": [
-        ("id", "INTEGER PRIMARY KEY"),
-        ("user_id", "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE"),
-        # SHA-256 of the random session id. The raw id only lives in the client's cookie.
-        ("token_hash", "BLOB NOT NULL"),
-        ("created_at", "INTEGER NOT NULL"),
-        ("expires_at", "INTEGER NOT NULL"),
-        ("revoked_at", "INTEGER"),
-    ],
-    # Per-device sequence fence for offline edits (see app.fence).
-    "device_fences": [
-        ("entity", "TEXT NOT NULL"),
-        ("device_id", "TEXT NOT NULL"),
-        ("last_seq", "INTEGER NOT NULL"),
-        ("updated_at", "INTEGER NOT NULL"),
-    ],
-    # Everything shown in Admin > Logs (see app.eventlog). Never store secrets here.
-    "event_log": [
-        ("id", "INTEGER PRIMARY KEY"),
-        ("at", "INTEGER NOT NULL"),
-        ("level", "TEXT NOT NULL"),
-        ("category", "TEXT NOT NULL"),
-        ("event", "TEXT NOT NULL"),
-        ("user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
-        ("ip_enc", "TEXT"),
-        ("detail", "TEXT NOT NULL DEFAULT '{}'"),
+        ("deleted_at", "INTEGER"),
     ],
 }
 
-# index name -> CREATE INDEX statement body (after "CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON")
 INDEXES: dict[str, tuple[bool, str]] = {
-    "users_username_norm": (True, "users(username_norm)"),
-    "sessions_token_hash": (True, "sessions(token_hash)"),
-    "sessions_user": (False, "sessions(user_id)"),
-    "device_fences_key": (True, "device_fences(entity, device_id)"),
-    "users_single_owner": (True, "users(is_owner) WHERE is_owner = 1"),
-    "event_log_at": (False, "event_log(at)"),
+    "example_items_updated": (False, "example_items(updated_at)"),
 }
 
-# trigger name -> full CREATE TRIGGER statement. Startup creates missing
-# triggers and replaces any whose text has changed.
-#
-# Protected-owner rule, enforced by the database so that no endpoint, present
-# or future, can break it: the owner cannot lose admin or owner status and
-# cannot be deleted. users_single_owner allows at most one owner.
-TRIGGERS: dict[str, str] = {
-    "users_owner_keep_rights": (
-        "CREATE TRIGGER users_owner_keep_rights BEFORE UPDATE OF is_admin, is_owner ON users "
-        "WHEN OLD.is_owner = 1 AND (NEW.is_owner != 1 OR NEW.is_admin != 1) "
-        "BEGIN SELECT RAISE(ABORT, 'protected owner'); END"
-    ),
-    "users_owner_no_delete": (
-        "CREATE TRIGGER users_owner_no_delete BEFORE DELETE ON users "
-        "WHEN OLD.is_owner = 1 "
-        "BEGIN SELECT RAISE(ABORT, 'protected owner'); END"
-    ),
-}
+TRIGGERS: dict[str, str] = {}
 
-# Tables wiped by the testing-only reset endpoint, in this order. "meta" is kept.
-# The reset lifts the owner triggers for its own transaction only.
-RESETTABLE_TABLES = ("event_log", "device_fences", "sessions", "users")
+# Wiped by the testing reset, before the core tables.
+RESETTABLE_TABLES: tuple[str, ...] = ("example_items",)

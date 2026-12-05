@@ -20,11 +20,11 @@ def test_register_me_logout(client):
 
 def test_logout_revokes_server_side(client):
     register(client)
-    token = client.cookies.get("pg_session")
+    token = client.cookies.get("session")
     client.post("/api/auth/logout")
     client.cookies.clear()
     # Replay the old token.
-    assert client.get("/api/account/me", headers={"Cookie": f"pg_session={token}"}).status_code == 401
+    assert client.get("/api/account/me", headers={"Cookie": f"session={token}"}).status_code == 401
 
 
 def test_login(client):
@@ -49,9 +49,9 @@ def test_validation(client):
 
 def test_forged_token_rejected(client):
     register(client)
-    sid, _sig = client.cookies.get("pg_session").split(".")
+    sid, _sig = client.cookies.get("session").split(".")
     client.cookies.clear()
-    forged = {"Cookie": f"pg_session={sid}.AAAA"}
+    forged = {"Cookie": f"session={sid}.AAAA"}
     assert client.get("/api/account/me", headers=forged).status_code == 401
 
 

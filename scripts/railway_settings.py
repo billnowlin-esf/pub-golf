@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Keep Railway's stored service settings and railway.json from drifting apart.
 
-For Pub Golf the settings stored on each Railway service are the source of
-truth (the project was created after Railway stopped using railway.json for
-new projects). railway.json is the written record of what they should be.
+The settings stored on each Railway service are the source of truth (projects
+created after Railway stopped using railway.json for new projects never read
+it). railway.json is the written record of what they should be.
 
 Railway has no dashboard export, so this script builds a snapshot from
 Railway's public GraphQL API:
@@ -149,7 +149,7 @@ def http_graphql(token: str) -> GraphQL:
             API_URL,
             data=json.dumps({"query": query, "variables": variables}).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}",
-                     "User-Agent": "pubgolf-settings-check"},
+                     "User-Agent": "railway-settings-check"},
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
