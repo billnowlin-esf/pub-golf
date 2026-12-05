@@ -20,6 +20,13 @@ staging deployment → pull request from `staging` into **`main`**. Each branch
 deploys its own Railway environment on every push. Merge with a merge commit,
 never squash or rebase ([why](docs/DEPLOYMENT.md#branches-and-environments)).
 
+| Branch    | Railway deployment | `APP_ENV`    |
+|-----------|--------------------|--------------|
+| `staging` | staging            | `staging`    |
+| `main`    | main               | `production` |
+
+Versions stay in 0.x until Pub Golf's first finished release, which will be 1.0.0.
+
 - [docs/TEMPLATE.md](docs/TEMPLATE.md): how the app is laid out, where your code goes, the
   rules for every change, and how to pull template updates.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): setting up Railway.
