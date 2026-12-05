@@ -2,7 +2,7 @@
 
 Keep score at pub golf.
 
-Built on the [PWA template](docs/TEMPLATE.md) (template 1.0.0):
+Built on the [PWA template](docs/TEMPLATE.md) (its version is in `core/template_version.py`):
 a FastAPI backend with SQLite on a Railway volume and a no-build vanilla JS
 client that works offline.
 
@@ -27,6 +27,31 @@ never squash or rebase ([why](docs/DEPLOYMENT.md#branches-and-environments)).
 
 Versions stay in 0.x until Pub Golf's first finished release, which will be 1.0.0.
 
+## Addresses
+
+| Environment | Address |
+|-------------|---------|
+| staging     | https://web-staging-65459c14.up.railway.app |
+| production  | https://pubgolf.billnowlin.com |
+
+`billnowlin.com` is managed in Squarespace. To connect the production address:
+
+1. In Railway, open the **production** environment, then the service's
+   **Settings → Public Networking**. Click **+ Custom Domain**, enter
+   `pubgolf.billnowlin.com`, and choose the same port as the existing domain.
+   Railway then shows a CNAME record and a TXT record.
+2. In Squarespace, go to **Domains → billnowlin.com → DNS → DNS Settings →
+   Custom records → Add record**. Add each record Railway showed. In
+   **Name**, leave off `.billnowlin.com`, because Squarespace adds it: the
+   CNAME's name is `pubgolf`. Paste the value into **Data** for the CNAME, or
+   **Text** for the TXT.
+3. Wait for the green check in Railway. DNS can take up to 48 hours to spread,
+   and the certificate usually follows within an hour of that.
+
+Production serves the app only once `staging` has been merged into `main`.
+More detail: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#5-domain-deploy-and-check).
+
 - [docs/TEMPLATE.md](docs/TEMPLATE.md): how the app is laid out, where your code goes, the
   rules for every change, and how to pull template updates.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): setting up Railway.
+- [CLAUDE.md](CLAUDE.md): current state, open questions and gotchas, for whoever works on it next.
