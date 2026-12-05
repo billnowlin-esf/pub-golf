@@ -45,7 +45,7 @@ The owner has also said:
   the staging deployment → pull request from `staging` into `main`.
   - Merge with a merge commit, never squash or rebase. Squashing loses the
     merge that records the template, and template updates stop merging
-    cleanly.
+    cleanly. GitHub now offers only merge commits on both repos.
   - Every push to `staging` or `main` deploys that environment.
 - **Version bumps:**
   - Every change to shipped files bumps `VERSION` in `app/version.py`, with an
@@ -75,14 +75,14 @@ The owner has also said:
 | Railway environment | Branch    | `APP_ENV`    | Address |
 |---------------------|-----------|--------------|---------|
 | staging             | `staging` | `staging`    | https://web-staging-65459c14.up.railway.app |
-| production          | `main`    | `production` | https://pubgolf.billnowlin.com (DNS at Squarespace, being set up) |
+| production          | `main`    | `production` | https://pubgolf.billnowlin.com (DNS at Squarespace; live) |
 
 - **There is no testing environment.** `ENABLE_TEST_RESET` and
   `LOG_PROXY_PEERS` are refused unless `APP_ENV=testing`, so neither can be
   used yet.
-- **`main` lags behind.** It still holds the first backend scaffold, so
-  production serves the app only after the first pull request from `staging`
-  into `main`.
+- **`main` lags behind.** It still holds the first backend scaffold (0.1.1),
+  so production serves the app only after the first pull request from
+  `staging` into `main`.
 - **The owner is claimed on staging.** The owner registered an account and
   used Admin setup.
 - **Railway shared variables are per environment.** Staging can't reference
@@ -133,14 +133,10 @@ The owner has also said:
 
 These are dashboard jobs; remind the owner rather than working around them.
 
-- In GitHub, turn off squash and rebase merging for `pub-golf` and
-  `pwa-template`.
 - Set `APP_ENV=production` on the production service before the first
   `staging` → `main` pull request.
 - Remove `ADMIN_BOOTSTRAP_PASSWORD` from staging. The owner is claimed, and
   Admin > Logs warns until it's removed.
-- Add the custom domain `pubgolf.billnowlin.com` to production. The steps are
-  in README.md → Addresses.
 - No Railway settings snapshot is committed yet, so the snapshot test skips.
   `scripts/railway_settings.py export` needs a Railway token in the owner's
   shell.
