@@ -45,7 +45,7 @@ The owner has also said:
   the staging deployment → pull request from `staging` into `main`.
   - Merge with a merge commit, never squash or rebase. Squashing loses the
     merge that records the template, and template updates stop merging
-    cleanly.
+    cleanly. GitHub now offers only merge commits on both repos.
   - Every push to `staging` or `main` deploys that environment.
 - **Version bumps:**
   - Every change to shipped files bumps `VERSION` in `app/version.py`, with an
@@ -133,8 +133,6 @@ The owner has also said:
 
 These are dashboard jobs; remind the owner rather than working around them.
 
-- In GitHub, turn off squash and rebase merging for `pub-golf` and
-  `pwa-template`.
 - Set `APP_ENV=production` on the production service before the first
   `staging` → `main` pull request.
 - Remove `ADMIN_BOOTSTRAP_PASSWORD` from staging. The owner is claimed, and
