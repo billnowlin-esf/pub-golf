@@ -10,7 +10,7 @@ shows a blocking "update required" screen. Raise it only when old clients can
 no longer talk to this server safely (for example, an API contract change).
 """
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 MIN_CLIENT_BUILD = "0.1.0"
 
 

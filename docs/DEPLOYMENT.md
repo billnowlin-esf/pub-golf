@@ -1,33 +1,43 @@
 # Deploying Pub Golf on Railway
 
-## Config as Code status: read this first
+## Where the settings live
 
-Railway has deprecated Config as Code (`railway.json` / `railway.toml`).
+**Each Railway service's stored settings are the source of truth for Pub Golf.**
 
-- Railway's 2026-08-20 changelog says services in **projects created after
-  2026-08-28 are not deployed using Config as Code**. A new Railway project
-  for Pub Golf will therefore **ignore `railway.json` entirely**.
-- For older projects, the cutoff date is inconsistent in Railway's own sources:
-  the changelog and a staff forum reply say 2026-12-01, and the current docs
-  say 2027-01-01. Plan as if it has already passed.
-- The replacement is Infrastructure as Code (`.railway/railway.ts`, managed with
-  `railway config plan|apply`). Its documented fields cover start command,
-  health check and volume mounts, but **not** builder, restart policy or
-  overlap/draining. Those must be set in each service's settings either way.
+Railway's 2026-08-20 changelog says services in projects created after
+2026-08-28 are not deployed using Config as Code. Pub Golf is a new project, so
+Railway never reads `railway.json`, and Config as Code cutoff dates (which
+Railway's own sources disagree on) don't apply here. Check the settings against
+Railway's current docs, not against a date.
 
-So: **the service settings in Railway are the source of truth.** `railway.json`
-stays in the repo as a record of the intended settings. A test keeps it in
-step with the `Procfile`, and the checklist below compares the live services
-against it. The `Procfile` is a working fallback: Railpack uses its `web` line
-as the start command when the service doesn't set one.
+`railway.json` stays in the repo as the **written record** of what the settings
+should be. Two things keep the record and the services from drifting apart:
+
+1. `tests/test_version.py` checks that `railway.json` and the `Procfile` agree.
+2. `scripts/railway_settings.py` exports each service's live settings into
+   `deploy/railway-settings/<env>.json`, and `tests/test_railway_drift.py`
+   compares every committed export with `railway.json`. See
+   [Drift check](#drift-check).
+
+We are not using `.railway/railway.ts` (Infrastructure as Code). Its documented
+fields don't cover the builder or the restart policy, so it would hold only part
+of the configuration.
+
+The `Procfile` is a fallback: Railpack uses its `web` line as the start command
+if the service doesn't set one. The drift check still requires the start
+command to be set explicitly on the service.
 
 ## Environments and services
 
-| Environment  | Deploys from              | Volume             | Notes                                 |
-|--------------|---------------------------|--------------------|---------------------------------------|
-| `testing`    | auto, on every push to its branch | own volume  | `ENABLE_TEST_RESET=1` here only       |
-| `staging`    | as you decide             | own volume         |                                       |
-| `production` | as you decide             | own volume         | API docs (`/api/docs`) are disabled   |
+| Environment  | Deploys from                                | Volume     | Notes |
+|--------------|---------------------------------------------|------------|-------|
+| `testing`    | **`main`**, automatically on every push     | own volume | `ENABLE_TEST_RESET=1` here only |
+| `staging`    | not decided yet                             | own volume | |
+| `production` | not decided yet                             | own volume | API docs (`/api/docs`) are disabled |
+
+Testing tracks `main`, so everything merged to `main` is deployed to testing
+and tested. The repository has no `main` branch yet. Create it from the scaffold
+branch before connecting the testing service.
 
 Never share secrets or volumes between environments.
 
@@ -59,10 +69,11 @@ and paste them into that environment's service variables. Never commit them.
 | `SESSION_SIGNING_KEY`                 | ✓ | ✓ | ✓ | **yes** | 32 bytes, base64url; unique per environment |
 | `FIELD_ENCRYPTION_KEY`                | ✓ | ✓ | ✓ | **yes** | Encrypts sensitive columns. Losing it loses that data |
 | `BACKUP_ENCRYPTION_KEY`               | ✓ | ✓ | ✓ | **yes** | Encrypts the backup file. Keep a copy outside Railway |
-| `TRUSTED_PROXIES`                     | ✓ | ✓ | ✓ | no | CIDRs of the proxy hop to trust. See below |
+| `TRUSTED_PROXIES`                     | empty for now | empty for now | empty for now | no | See below |
 | `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS`  | `0` | `0` | `0` | no | Read by Railway. No overlap between releases |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15` | `15` | `15` | no | Read by Railway. Time to write the final backup after SIGTERM |
 | `ENABLE_TEST_RESET`                   | `1` | — | — | no | The app refuses to start if set anywhere else |
+| `LOG_PROXY_PEERS`                     | `1`, temporarily | — | — | no | The app refuses to start if set anywhere else. See below |
 | `BACKUP_INTERVAL_SECONDS`             | opt | opt | opt | no | Default 900 |
 | `SESSION_TTL_SECONDS`                 | opt | opt | opt | no | Default 30 days |
 | `LOG_LEVEL`                           | opt | opt | opt | no | Default `INFO` |
@@ -71,15 +82,78 @@ Railway sets `PORT`, `RAILWAY_VOLUME_MOUNT_PATH` and `RAILWAY_ENVIRONMENT_NAME`
 itself. There are no third-party API keys yet. When one is added, give each
 environment its own key.
 
-### `TRUSTED_PROXIES`
+### `TRUSTED_PROXIES`: leave it empty until the range is known
 
 Because uvicorn runs with `--no-proxy-headers`, the app sees the real socket
-peer, which on Railway is Railway's edge proxy rather than the user.
-`X-Forwarded-For` is honoured only when that peer is inside `TRUSTED_PROXIES`.
-Until it is set, every request appears to come from the proxy, so the per-IP
-rate limits act as one shared limit. To set it: deploy to `testing`, log the
-peer address of a few requests, confirm the range Railway uses for its edge,
-and set the narrowest CIDR that covers it.
+peer. On Railway that peer is Railway's edge proxy, not the user.
+`X-Forwarded-For` is honoured only when the peer is inside `TRUSTED_PROXIES`.
+
+**Empty is the safe state.** The app ignores forwarding headers, so every
+request appears to come from the proxy and the per-IP rate limits act as one
+shared limit. That is degraded, because a busy night could lock out users behind
+the same proxy. But it is safe: a spoofed header cannot get around the limit.
+
+To find the range:
+
+1. On **testing only**, set `LOG_PROXY_PEERS=1`. Every request then logs one
+   `proxy-peer` line with the socket peer, `X-Forwarded-For`, `X-Real-IP`, and
+   the client IP the app would use. These lines contain user IP addresses,
+   which is why the flag is refused outside testing.
+2. Browse the testing deployment from a couple of networks (for example Wi-Fi
+   and mobile data) and read the `peer=` values in the logs. Confirm against
+   Railway's docs that this is the edge proxy's range.
+3. Set `TRUSTED_PROXIES` to the narrowest CIDR covering those peers. Check that
+   the `resolved=` value becomes your real public IP.
+4. Remove `LOG_PROXY_PEERS` from testing. Then delete `ProxyPeerLogMiddleware`
+   and the flag from the code, bumping the version. It can't run in staging or
+   production, but it shouldn't stay in the code once its job is done.
+5. Set the same `TRUSTED_PROXIES` on staging and production, then re-export
+   their settings (below).
+
+## Drift check
+
+Railway has no dashboard export, so `scripts/railway_settings.py` reads the
+settings through Railway's public GraphQL API. It needs an account or
+workspace token. Keep the token in your shell and never commit it.
+
+```sh
+export RAILWAY_API_TOKEN=...      # Railway account/workspace token
+export RAILWAY_PROJECT_ID=...     # from the project's settings
+
+python3 scripts/railway_settings.py check  --env testing   # compare live, write nothing
+python3 scripts/railway_settings.py export --env testing   # write deploy/railway-settings/testing.json
+python3 scripts/railway_settings.py verify                 # compare every committed snapshot
+```
+
+After changing any service setting or variable, run `export` for that
+environment and commit the snapshot. The test suite then fails if it differs
+from `railway.json`. Before relying on the record, run `check` against each
+environment. A change made in the dashboard is only caught once it has been
+exported or checked.
+
+The comparison covers:
+- builder, start command, health check path and timeout, restart policy and
+  retries, replicas = 1
+- the required variables are present
+- `APP_ENV` matches the environment
+- overlap and draining match `railway.json`
+- `RAILPACK_PYTHON_VERSION` is absent
+- `ENABLE_TEST_RESET` and `LOG_PROXY_PEERS` are set on testing only
+
+Snapshots record variable **names** only, plus the values of a short allowlist
+of non-secret variables. The test fails if a snapshot records any other value.
+
+Limits:
+- The builder and health check timeout aren't documented as readable through
+  Railway's API. The script tries to read them; if Railway refuses, the field
+  is reported as `UNVERIFIED` (a test warning, not a failure), and you must check
+  it in the dashboard.
+- The volume mount isn't covered. Check it by hand.
+- The script has not been run against a live Railway project yet. Expect to
+  adjust the queries on first use.
+
+You can also write a snapshot by hand from the dashboard, in the same format
+with `"source": "manual"`.
 
 ## Rules that keep SQLite safe
 
@@ -92,30 +166,28 @@ and set the narrowest CIDR that covers it.
 - **The old release stops before the new one migrates.** Railway enforces
   this for services with a volume (expect a few seconds of downtime per
   deploy). The writer lock is the second guard.
-- **No manual deploy after a push to the testing branch.** The push already
-  deploys. A second, manual deploy restarts the service mid-test.
+- **No manual deploy after a push to `main`.** The push already deploys
+  testing. A manual deploy restarts it mid-test. Saving variable changes on
+  testing also redeploys it, so make those changes between test runs.
 
-## Cutover checklist (Config as Code to stored service settings)
+## Settings verification checklist
 
-Do this for **each** of `testing`, `staging` and `production`:
+Run this for each of `testing`, `staging` and `production` when a service is
+created, after any settings change, and whenever Railway's docs change how
+settings are stored:
 
-1. Open the service's Settings and compare each value with the table above
-   (and with `railway.json`): builder, start command, restart policy and
-   retries, health check path, health check timeout.
-2. Confirm replicas = 1 and that no memory limit has been added.
-3. Confirm the volume is still attached and mounted at the same path. Check
-   that `RAILWAY_VOLUME_MOUNT_PATH` resolves and that `pubgolf.db` is present.
-4. Confirm the variables in the table above exist, with values unique to this
-   environment, and that `RAILPACK_PYTHON_VERSION` is **not** set.
-5. Confirm `ENABLE_TEST_RESET` exists on `testing` only.
-6. Redeploy once (on `testing`, by pushing rather than a manual deploy) and
-   verify:
+1. Run `scripts/railway_settings.py check --env <env>`. Fix any `DRIFT`, then
+   check each `UNVERIFIED` item by hand in the service's Settings.
+2. Confirm the volume is attached at the expected mount path and that
+   `pubgolf.db` is present there.
+3. Confirm no memory limit has been added.
+4. Run `export --env <env>` and commit the snapshot.
+5. Redeploy (on testing, by pushing to `main` rather than deploying manually)
+   and verify:
    - `GET /health/live` returns 200 right away
    - `GET /health/ready` returns 200 with the expected `version`
    - the previous deployment's logs end with `final encrypted backup written`
      (this shows SIGTERM reached the app inside the draining window)
-7. Record the date checked. If you move to `.railway/railway.ts`, re-run this
-   checklist afterwards, because it does not cover every setting.
 
 ## Backup and restore
 

@@ -1,10 +1,14 @@
-"""Pure-ASGI middleware: the startup gate and response headers."""
+"""Pure-ASGI middleware: startup gate, response headers, temporary proxy-peer logging."""
 
 from __future__ import annotations
 
 import json
+import logging
 
+from .clientip import resolve_client_ip
 from .version import MIN_CLIENT_BUILD, VERSION
+
+log = logging.getLogger("pubgolf.proxy")
 
 NO_STORE_PREFIXES = ("/api/auth", "/api/account", "/api/admin", "/api/testing")
 
@@ -83,3 +87,29 @@ class HeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class ProxyPeerLogMiddleware:
+    """TEMPORARY, testing only (LOG_PROXY_PEERS=1): log the socket peer once per request.
+
+    Used to find the address range Railway's edge proxy connects from, so that
+    TRUSTED_PROXIES can be set. Config refuses LOG_PROXY_PEERS outside
+    APP_ENV=testing, so this cannot run in production. Delete this class and
+    the flag once TRUSTED_PROXIES is set on every environment.
+    """
+
+    def __init__(self, app, trusted_proxies):
+        self.app = app
+        self.trusted_proxies = trusted_proxies
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            peer = (scope.get("client") or (None,))[0]
+            headers = {k.lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            xff = headers.get(b"x-forwarded-for")
+            log.info(
+                "proxy-peer peer=%s x-forwarded-for=%r x-real-ip=%r resolved=%s",
+                peer, xff, headers.get(b"x-real-ip"),
+                resolve_client_ip(peer, xff, self.trusted_proxies),
+            )
+        await self.app(scope, receive, send)

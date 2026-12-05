@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-05",
+    "changes": [
+      "Add LOG_PROXY_PEERS (testing only, temporary): logs each request's socket peer and forwarding headers to find Railway's proxy range for TRUSTED_PROXIES.",
+      "Add scripts/railway_settings.py and a drift test comparing exported Railway service settings with railway.json."
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-05",
     "changes": [

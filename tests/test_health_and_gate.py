@@ -56,3 +56,20 @@ def test_final_backup_written_on_shutdown(make_client, tmp_path):
     client = make_client()
     client.__exit__(None, None, None)
     assert (tmp_path / "data" / "backup" / "pubgolf.db.enc").exists()
+
+
+def test_proxy_peer_log_only_when_enabled(make_client, caplog, tmp_path):
+    caplog.set_level("INFO", logger="pubgolf.proxy")
+    off = make_client()
+    off.get("/health/live", headers={"X-Forwarded-For": "198.51.100.7"})
+    assert "proxy-peer" not in caplog.text
+
+    # Separate data dir: the first app still holds the writer lock on its own.
+    on = make_client(LOG_PROXY_PEERS="1", TRUSTED_PROXIES="10.0.0.0/8", DATA_DIR=tmp_path / "other")
+    caplog.clear()
+    on.get("/health/live", headers={"X-Forwarded-For": "198.51.100.7", "X-Real-IP": "198.51.100.7"})
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("proxy-peer")]
+    assert len(lines) == 1  # exactly once per request
+    # The test client's peer ("testclient") is not a trusted proxy, so the header is ignored.
+    assert "x-forwarded-for='198.51.100.7'" in lines[0] and "x-real-ip='198.51.100.7'" in lines[0]
+    assert "resolved=testclient" in lines[0]

@@ -25,10 +25,12 @@ app/
   deps.py          shared FastAPI dependencies (db, current user, guards)
   routes/          health, meta, auth, account, admin, testing (reset)
 static/            app shell (placeholder), js/version.js (CLIENT_BUILD), changelog.json
-scripts/           check_version.py, install-hooks.sh, generate_keys.py, restore_backup.py
+scripts/           check_version.py, install-hooks.sh, generate_keys.py, restore_backup.py,
+                   railway_settings.py (export/check Railway settings against railway.json)
+deploy/            railway-settings/<env>.json: committed exports of live Railway settings
 .githooks/         pre-commit hook enforcing the version bump
 tests/             pytest suite
-docs/DEPLOYMENT.md Railway settings, variables, cutover checklist
+docs/DEPLOYMENT.md Railway settings, variables, drift check, verification checklist
 ```
 
 ## Local development
@@ -79,3 +81,7 @@ Every `/api` response carries `X-App-Version` and `X-Min-Client-Build`.
 - **Never commit secrets.** See `.env.example` for variable names and
   `docs/DEPLOYMENT.md` for where values go.
 - **One process only.** Never add `--workers`, and never scale replicas.
+- **Railway settings live on the services.** `railway.json` is the written
+  record. After changing a service setting, run
+  `scripts/railway_settings.py export --env <env>` and commit the snapshot.
+- **`main` deploys to testing on every push.** Don't also deploy manually.

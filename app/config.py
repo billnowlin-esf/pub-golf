@@ -62,6 +62,7 @@ class Settings:
     backup_encryption_key: bytes = field(repr=False)
     trusted_proxies: tuple = ()
     enable_test_reset: bool = False
+    log_proxy_peers: bool = False
     backup_interval_seconds: int = 900
     session_ttl_seconds: int = 30 * 24 * 3600
     cookie_secure: bool = True
@@ -113,6 +114,12 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     if enable_test_reset and app_env not in {"testing", "test"}:
         raise ConfigError("ENABLE_TEST_RESET may only be set when APP_ENV=testing")
 
+    # Temporary, to discover Railway's proxy range for TRUSTED_PROXIES.
+    # The log lines include client IP addresses, so testing only.
+    log_proxy_peers = _bool(env.get("LOG_PROXY_PEERS"))
+    if log_proxy_peers and app_env not in {"testing", "test"}:
+        raise ConfigError("LOG_PROXY_PEERS may only be set when APP_ENV=testing")
+
     data_dir = env.get("DATA_DIR") or env.get("RAILWAY_VOLUME_MOUNT_PATH")
     if not data_dir:
         if app_env in DEPLOYED_ENVS:
@@ -135,6 +142,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         backup_encryption_key=keys["BACKUP_ENCRYPTION_KEY"],
         trusted_proxies=_networks(env.get("TRUSTED_PROXIES")),
         enable_test_reset=enable_test_reset,
+        log_proxy_peers=log_proxy_peers,
         backup_interval_seconds=backup_interval,
         session_ttl_seconds=session_ttl,
         cookie_secure=app_env not in LOCAL_ENVS,

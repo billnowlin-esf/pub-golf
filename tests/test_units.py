@@ -173,3 +173,9 @@ def test_config_refuses_shared_keys():
 def test_config_uses_railway_volume_path():
     s = load_settings({"APP_ENV": "production", "RAILWAY_VOLUME_MOUNT_PATH": "/data", **keys()})
     assert str(s.db_path) == "/data/pubgolf.db" and s.cookie_secure
+
+
+def test_log_proxy_peers_refused_outside_testing():
+    with pytest.raises(ConfigError, match="LOG_PROXY_PEERS"):
+        load_settings({"APP_ENV": "staging", "DATA_DIR": "/v", "LOG_PROXY_PEERS": "1", **keys()})
+    assert load_settings({"APP_ENV": "testing", "DATA_DIR": "/v", "LOG_PROXY_PEERS": "1", **keys()}).log_proxy_peers
