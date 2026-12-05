@@ -1,0 +1,9 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-05",
+    "changes": [
+      "Initial backend scaffold: FastAPI app, SQLite (WAL) with automatic migrations, startup gate, health endpoints, sign-in with signed session cookies, per-user and per-IP rate limiting, field encryption helpers, timed encrypted database backup, testing-only reset endpoint."
+    ]
+  }
+]

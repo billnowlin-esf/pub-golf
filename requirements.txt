@@ -1,0 +1,5 @@
+# Runtime dependencies. Pinned so Railway builds are reproducible.
+fastapi==0.165.2
+uvicorn==0.55.0
+argon2-cffi==25.1.0
+cryptography==51.0.1
