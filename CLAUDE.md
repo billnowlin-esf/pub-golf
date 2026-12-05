@@ -10,7 +10,7 @@ client API) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Railway).
   play. It is built on `billnowlin-esf/pwa-template`, which is the git remote
   `template`. The app version is in `app/version.py`; the template version is
   in `core/template_version.py`.
-- **The first playable version is on `staging` (0.3.x):**
+- **The first playable version is on `staging` (0.4.x):**
   - **Games:** plan a game (course, players, penalties), start it, score it,
     finish it. Past games stay as scorecards, and a new game can copy an old
     one's course and players.
@@ -156,35 +156,43 @@ The owner has also said:
 
 ## Waiting on the owner (ask before building)
 
-1. **Rate limits can still block a group. Fix this before a big game.**
-   - `TRUSTED_PROXIES` is empty, so the app sees every request as coming from
-     Railway's proxy. The per-IP limits in `core/ratelimit.py` then act as
-     one limit shared by all players:
-     - sign-up: 60 per hour (raised from 10 in template 1.0.3)
-     - sign-in: 30 per 5 minutes
-     - API: 600 per minute. Scores, map tiles and live reconnects all count.
-   - Even with the proxy range known, players on the same pub Wi-Fi share one
-     IP.
-   - The procedure for finding the proxy range (docs/DEPLOYMENT.md →
-     `TRUSTED_PROXIES`) needs `LOG_PROXY_PEERS`, which is testing-only. The
-     owner was asked whether to allow it on staging and hasn't answered.
-   - Any fix is a template change: `core/ratelimit.py`, `core/clientip.py`,
-     `core/config.py`.
-2. **The service worker should leave streams alone.** It answers every GET
-   under `/api/` itself. A stream held open through it keeps the old worker
-   busy, so a new version can't take over until the stream ends. The app
-   avoids this by opening `/api/live` with POST. The cleaner fix is in the
-   template (`core/templates/sw.js`: skip requests that ask for
-   `text/event-stream`). It has been suggested to the owner, not made.
-3. **What to build next.** Teams, the hole timer and partner pairing are not
-   decided. Ask before building them.
+1. **The signed-out rate limits are still shared by everyone.**
+   - Signed-in phones are fixed (0.4.1, template 1.0.4). Each one is limited
+     on its own: 600 requests a minute per session and 300 per account.
+     Scores, map tiles and live reconnects no longer count against a limit
+     the whole group shares.
+   - `TRUSTED_PROXIES` is still empty, so the app sees every signed-out
+     request as coming from Railway's proxy. These limits in
+     `core/ratelimit.py` are therefore shared by all visitors:
+     - sign-up: 60 per hour
+     - sign-in: 30 per 5 minutes (and 10 per 15 minutes per username)
+     - API calls made while signed out: 600 per minute
+   - They are sized for one group. Heavy signed-out traffic from anywhere
+     could still keep people from signing in or signing up for a few minutes.
+   - Separating visitors needs the proxy range. The procedure
+     (docs/DEPLOYMENT.md → `TRUSTED_PROXIES`) needs `LOG_PROXY_PEERS`, which
+     is testing-only, and there is no testing environment. The owner was
+     asked whether to allow it on staging and hasn't answered.
+   - Any change is a template change: `core/clientip.py`, `core/config.py`.
+2. **What to build next.** Teams, the hole timer, partner pairing and
+   splitting the tab are not decided. Ask before building them.
 
 ## Things the owner still has to do
 
 These are dashboard jobs; remind the owner rather than working around them.
 
-- Set `APP_ENV=production` on the production service before the first
-  `staging` → `main` pull request.
+- **Before the first `staging` → `main` merge, set
+  `ADMIN_BOOTSTRAP_PASSWORD` on production** (16+ characters, its own value).
+  - With no admin in the database and no bootstrap password, this code exits
+    at startup on a deployed environment. The 0.1.1 code on `main` had no way
+    to make an admin, so production has none.
+  - After the deploy: register on production, claim the owner in Admin setup,
+    then remove the variable.
+  - Checked locally: a 0.1.1 database upgrades cleanly and its accounts can
+    still sign in. Everyone is signed out once, because the session cookie
+    has a new name.
+- `APP_ENV=production` looks set on production already. `/api/docs` answers
+  404 there, which the code does only in production. Confirm in the dashboard.
 - Remove `ADMIN_BOOTSTRAP_PASSWORD` from staging. The owner is claimed, and
   Admin > Logs warns until it's removed.
 - No Railway settings snapshot is committed yet, so the snapshot test skips.
@@ -240,10 +248,14 @@ These are dashboard jobs; remind the owner rather than working around them.
 - **The map proxy must never tie up the server** (`app/maps.py`). Its routes
   share the thread pool with scoring. Only a few OpenStreetMap requests run
   at once, the rest answer 503 quickly, and there is an hourly tile budget.
-  Map tiles also count toward the API rate limits.
-- **The live stream (`/api/live`) is opened with POST,** so the service
-  worker doesn't handle it (see "Waiting on the owner", item 2). Don't change
-  it to GET or `EventSource`.
+  Map tiles also count toward each phone's API rate limit.
+- **The live stream (`/api/live`) is opened with POST. Keep it that way.**
+  - Service workers from before 0.4.1 answer every GET under `/api/`
+    themselves. A stream held open through one keeps it busy, so a new
+    version can't take over until the stream ends. A POST skips the worker.
+  - Since template 1.0.4 the worker leaves requests for `text/event-stream`
+    alone, so GET and `EventSource` are safe with a new worker. A phone keeps
+    its old worker until it updates, and POST works with both.
 - **The browser check (`tests/e2e/run.js`) expects parts of the template's
   shell:** a link named "Account" in `#core-nav`, no nav links when signed
   out, the home screen at `#/`, and no console errors or warnings at all.

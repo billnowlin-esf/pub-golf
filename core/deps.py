@@ -13,7 +13,7 @@ from app.version import MIN_CLIENT_BUILD, parse
 
 from . import db
 from .clientip import resolve_client_ip
-from .ratelimit import API_PER_IP, API_PER_USER, Limit
+from .ratelimit import API_PER_IP, API_PER_SESSION, API_PER_USER, Limit
 from .security import token_hash_if_valid
 from .state import AppState
 
@@ -28,6 +28,17 @@ def client_ip(request: Request) -> str:
     st = get_state(request)
     peer = request.client.host if request.client else None
     return resolve_client_ip(peer, request.headers.get("x-forwarded-for"), st.settings.trusted_proxies)
+
+
+def session_token_hash(request: Request) -> bytes | None:
+    """The lookup hash of the session cookie, if this server signed it.
+
+    Only the signature is checked, not whether the session is still live:
+    current_user does that.
+    """
+    st = get_state(request)
+    return token_hash_if_valid(st.settings.session_signing_key,
+                               request.cookies.get(st.settings.session_cookie))
 
 
 def enforce(request: Request, key: str, limit: Limit, user_id: int | None = None) -> None:
@@ -69,8 +80,17 @@ def _outdated_client(request: Request) -> str | None:
 
 
 def api_guard(request: Request) -> None:
-    """Applied to every /api route: per-IP rate limit, a same-origin check on
+    """Applied to every /api route: a rate limit, a same-origin check on
     writes, and a refusal of writes from clients older than MIN_CLIENT_BUILD.
+
+    The rate limit counts a request against its session when it carries a
+    session cookie this server signed, and against its address otherwise.
+    People who share an address (one Wi-Fi network, or a proxy whose range
+    isn't in TRUSTED_PROXIES) are then limited one by one once they have
+    signed in. Only this server can sign a cookie, and signing in and signing
+    up have their own per-address limits, so a caller can't mint sessions to
+    get around it. A signed cookie whose session has ended goes back to the
+    per-address limit in current_user.
 
     The session cookie is SameSite=Strict, which already stops cross-site
     requests from carrying it. The Origin check is a second layer.
@@ -79,7 +99,11 @@ def api_guard(request: Request) -> None:
     change and wait for the update", never as a final refusal. Reads still
     work, so the client learns the minimum from the response headers.
     """
-    enforce(request, f"api:ip:{client_ip(request)}", API_PER_IP)
+    token_hash = session_token_hash(request)
+    if token_hash is None:
+        enforce(request, f"api:ip:{client_ip(request)}", API_PER_IP)
+    else:
+        enforce(request, f"api:session:{token_hash.hex()}", API_PER_SESSION)
     if request.method in UNSAFE_METHODS:
         outdated = _outdated_client(request)
         if outdated is not None:
@@ -99,9 +123,7 @@ def api_guard(request: Request) -> None:
 
 
 def current_user(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> sqlite3.Row:
-    st = get_state(request)
-    token_hash = token_hash_if_valid(st.settings.session_signing_key,
-                                     request.cookies.get(st.settings.session_cookie))
+    token_hash = session_token_hash(request)
     if token_hash is None:
         raise HTTPException(status_code=401, detail="not signed in")
     row = conn.execute(
@@ -110,6 +132,10 @@ def current_user(request: Request, conn: sqlite3.Connection = Depends(get_db)) -
         (token_hash, int(time.time())),
     ).fetchone()
     if row is None:
+        # The cookie is signed but its session has ended (signed out, expired,
+        # revoked), so it is nobody's. Count it with its address, like any
+        # signed-out request, or old cookies would each be a limit of their own.
+        enforce(request, f"api:ip:{client_ip(request)}", API_PER_IP)
         raise HTTPException(status_code=401, detail="session expired")
     enforce(request, f"api:user:{row['id']}", API_PER_USER, user_id=row["id"])
     return row

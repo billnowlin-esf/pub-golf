@@ -5,4 +5,4 @@ TEMPLATE_CHANGELOG.md. App repositories receive it by merging the template;
 they never edit it. The app's own version is app/version.py.
 """
 
-TEMPLATE_VERSION = "1.0.3"
+TEMPLATE_VERSION = "1.0.4"

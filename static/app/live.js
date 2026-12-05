@@ -1,12 +1,14 @@
-// App.live: one open connection to GET /api/live (server-sent events), so a
+// App.live: one open connection to /api/live (server-sent events), so a
 // score entered on one phone shows on the others without a refresh, and the
 // festive theme changes everywhere at once.
 //
 // Read with fetch() rather than EventSource, so a dropped connection is
-// retried on our own schedule. The request is a POST on purpose: the service
-// worker answers every GET under /api/ itself, and a stream held open through
-// it keeps the old worker busy, so a new version could not take over until
-// the stream ended. A POST goes straight to the network.
+// retried on our own schedule. The request is a POST on purpose. Service
+// workers from before 0.4.1 answer every GET under /api/ themselves, and a
+// stream held open through one keeps it busy, so a new version could not
+// take over until the stream ended. A POST goes straight to the network.
+// Newer workers leave event streams alone, but a phone keeps its old worker
+// until it updates, so the POST stays.
 //
 // Events (Core.on):
 //   live:theme {theme}     the shared festive theme (on connect, and when it changes)

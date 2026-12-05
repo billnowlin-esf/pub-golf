@@ -189,10 +189,11 @@ async def _events(hub: Hub, db_path) -> AsyncIterator[str]:
         hub.unsubscribe(sub)
 
 
-# The app opens the stream with POST. Its service worker answers every GET
-# under /api/ itself, and a stream held open through the worker keeps the old
-# worker busy, so a new version could not take over until the stream ended.
-# GET stays for anything else that wants to listen (curl, EventSource).
+# The app opens the stream with POST. Service workers from before 0.4.1 answer
+# every GET under /api/ themselves, and a stream held open through one keeps
+# it busy, so a new version could not take over until the stream ended. Newer
+# workers leave event streams alone, but phones keep an old worker until they
+# update. GET stays for anything else that wants to listen (curl, EventSource).
 @router.api_route("", methods=["GET", "POST"])
 async def stream(request: Request) -> StreamingResponse:
     await run_in_threadpool(_check_signed_in, request)

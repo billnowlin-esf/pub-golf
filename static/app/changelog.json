@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.4.1",
+    "date": "2026-12-05",
+    "changes": [
+      "A big group can play at once: each signed-in phone now has its own request limit (600 a minute) instead of everyone sharing one. Before, scores, map tiles and live updates from the whole group counted against a single limit of 600 a minute.",
+      "Template 1.0.4: signed-in requests are rate limited per session; the service worker leaves event streams alone, so a live connection can no longer hold up an update."
+    ]
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-05",
     "changes": [

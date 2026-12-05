@@ -167,6 +167,24 @@ async function serverItems(page) {
       assert(await alice.getByLabel('Admin: alice').isDisabled(), 'owner toggle disabled');
     });
 
+    await step('the service worker leaves event streams to the network', async () => {
+      await ctxA.setOffline(true);
+      const seen = await alice.evaluate(async () => {
+        const ask = async (headers) => {
+          try {
+            const r = await fetch('/api/meta/version', { headers, cache: 'no-store' });
+            return r.headers.get('X-Served-By') || 'network';
+          } catch (e) { return 'failed'; }
+        };
+        return { plain: await ask({}), stream: await ask({ Accept: 'text/event-stream' }) };
+      });
+      await ctxA.setOffline(false);
+      // Offline, the worker answers an ordinary GET itself. A request it left
+      // alone has nobody to answer it, so it fails.
+      assert(/^sw-/.test(seen.plain), 'an ordinary GET is answered by the worker: ' + seen.plain);
+      assert(seen.stream === 'failed', 'a stream request is left to the network: ' + seen.stream);
+    });
+
     await exampleStep('add an item online', async () => {
       await alice.locator('#core-nav').getByRole('link', { name: 'List' }).click();
       await alice.getByLabel('New item').fill('Buy limes');
