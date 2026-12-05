@@ -42,6 +42,15 @@ def test_duplicate_username_case_insensitive(client):
     assert register(client, username="Alice").status_code == 409
 
 
+def test_a_group_can_sign_up_from_one_address(client):
+    # Everyone at the first bar shares one Wi-Fi address (and, until
+    # TRUSTED_PROXIES is set, the proxy's): a dozen sign-ups must not be refused.
+    from core.ratelimit import REGISTER_PER_IP
+    assert REGISTER_PER_IP.count >= 60 and REGISTER_PER_IP.window_seconds == 3600
+    for n in range(12):
+        assert register(client, username=f"player{n}").status_code == 201
+
+
 def test_validation(client):
     assert register(client, username="a").status_code == 422
     assert register(client, password="short").status_code == 422

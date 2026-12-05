@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.0.3",
+    "date": "2026-12-05",
+    "changes": [
+      "Sign-up limit raised from 10 to 60 new accounts per hour per address, so a group can register at the same time from one Wi-Fi network (or from behind a proxy whose range isn't in TRUSTED_PROXIES yet)."
+    ]
+  },
+  {
     "version": "1.0.2",
     "date": "2026-12-05",
     "changes": [
