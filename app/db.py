@@ -125,6 +125,8 @@ def migrate(conn: sqlite3.Connection, app_version: str) -> list[str]:
                 conn.execute(f"CREATE {kind} {name} ON {target}")
                 changes.append(f"create index {name}")
 
+        changes += ensure_triggers(conn)
+
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('schema_app_version', ?) "
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -138,3 +140,25 @@ def migrate(conn: sqlite3.Connection, app_version: str) -> list[str]:
     for change in changes:
         log.info("migration: %s", change)
     return changes
+
+
+def ensure_triggers(conn: sqlite3.Connection) -> list[str]:
+    """Create missing triggers and replace changed ones. Call inside a transaction."""
+    changes: list[str] = []
+    for name, sql in schema.TRIGGERS.items():
+        _check_ident(name)
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?",
+                           (name,)).fetchone()
+        if row is not None and row["sql"] == sql:
+            continue
+        if row is not None:
+            conn.execute(f"DROP TRIGGER {name}")
+        conn.execute(sql)
+        changes.append(f"{'replace' if row else 'create'} trigger {name}")
+    return changes
+
+
+def drop_triggers(conn: sqlite3.Connection) -> None:
+    """Testing reset only, inside its transaction; ensure_triggers puts them back."""
+    for name in schema.TRIGGERS:
+        conn.execute(f"DROP TRIGGER IF EXISTS {_check_ident(name)}")

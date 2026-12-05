@@ -30,6 +30,8 @@ TABLES: dict[str, list[tuple[str, str]]] = {
         ("is_admin", "INTEGER NOT NULL DEFAULT 0"),
         ("created_at", "INTEGER NOT NULL"),
         ("updated_at", "INTEGER NOT NULL"),
+        # The protected owner: the admin created by bootstrap. See TRIGGERS.
+        ("is_owner", "INTEGER NOT NULL DEFAULT 0"),
     ],
     "sessions": [
         ("id", "INTEGER PRIMARY KEY"),
@@ -47,6 +49,17 @@ TABLES: dict[str, list[tuple[str, str]]] = {
         ("last_seq", "INTEGER NOT NULL"),
         ("updated_at", "INTEGER NOT NULL"),
     ],
+    # Everything shown in Admin > Logs (see app.eventlog). Never store secrets here.
+    "event_log": [
+        ("id", "INTEGER PRIMARY KEY"),
+        ("at", "INTEGER NOT NULL"),
+        ("level", "TEXT NOT NULL"),
+        ("category", "TEXT NOT NULL"),
+        ("event", "TEXT NOT NULL"),
+        ("user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+        ("ip_enc", "TEXT"),
+        ("detail", "TEXT NOT NULL DEFAULT '{}'"),
+    ],
 }
 
 # index name -> CREATE INDEX statement body (after "CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON")
@@ -55,7 +68,29 @@ INDEXES: dict[str, tuple[bool, str]] = {
     "sessions_token_hash": (True, "sessions(token_hash)"),
     "sessions_user": (False, "sessions(user_id)"),
     "device_fences_key": (True, "device_fences(entity, device_id)"),
+    "users_single_owner": (True, "users(is_owner) WHERE is_owner = 1"),
+    "event_log_at": (False, "event_log(at)"),
 }
 
-# Tables wiped by the testing-only reset endpoint. "meta" is kept.
-RESETTABLE_TABLES = ("device_fences", "sessions", "users")
+# trigger name -> full CREATE TRIGGER statement. Startup creates missing
+# triggers and replaces any whose text has changed.
+#
+# Protected-owner rule, enforced by the database so that no endpoint, present
+# or future, can break it: the owner cannot lose admin or owner status and
+# cannot be deleted. users_single_owner allows at most one owner.
+TRIGGERS: dict[str, str] = {
+    "users_owner_keep_rights": (
+        "CREATE TRIGGER users_owner_keep_rights BEFORE UPDATE OF is_admin, is_owner ON users "
+        "WHEN OLD.is_owner = 1 AND (NEW.is_owner != 1 OR NEW.is_admin != 1) "
+        "BEGIN SELECT RAISE(ABORT, 'protected owner'); END"
+    ),
+    "users_owner_no_delete": (
+        "CREATE TRIGGER users_owner_no_delete BEFORE DELETE ON users "
+        "WHEN OLD.is_owner = 1 "
+        "BEGIN SELECT RAISE(ABORT, 'protected owner'); END"
+    ),
+}
+
+# Tables wiped by the testing-only reset endpoint, in this order. "meta" is kept.
+# The reset lifts the owner triggers for its own transaction only.
+RESETTABLE_TABLES = ("event_log", "device_fences", "sessions", "users")

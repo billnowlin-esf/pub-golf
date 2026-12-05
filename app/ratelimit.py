@@ -27,11 +27,17 @@ REGISTER_PER_IP = Limit(10, 3600)
 API_PER_IP = Limit(600, 60)
 API_PER_USER = Limit(300, 60)
 TEST_RESET_PER_IP = Limit(30, 60)
+BOOTSTRAP_PER_IP = Limit(5, 900)
+ADMIN_WRITE_PER_USER = Limit(60, 60)
+
+# A refused key is reported to the event log at most this often.
+REPORT_EVERY_SECONDS = 300
 
 
 class RateLimiter:
     def __init__(self, max_keys: int = 50_000, clock=time.monotonic):
         self._hits: dict[str, deque[float]] = {}
+        self._reported: dict[str, float] = {}
         self._lock = threading.Lock()
         self._max_keys = max_keys
         self._clock = clock
@@ -58,11 +64,28 @@ class RateLimiter:
             q.append(now)
             return None
 
+    def should_report(self, key: str) -> bool:
+        """True the first time a refused key is seen in REPORT_EVERY_SECONDS.
+
+        Keeps a brute-force attempt down to one event-log row per key every
+        few minutes instead of one per request.
+        """
+        now = self._clock()
+        with self._lock:
+            last = self._reported.get(key)
+            if last is not None and now - last < REPORT_EVERY_SECONDS:
+                return False
+            self._reported[key] = now
+            return True
+
     def _prune(self, now: float, horizon: int = 3600) -> None:
         stale = [k for k, q in self._hits.items() if not q or q[-1] < now - horizon]
         for k in stale:
             del self._hits[k]
+        for k in [k for k, t in self._reported.items() if t < now - REPORT_EVERY_SECONDS]:
+            del self._reported[k]
 
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()
+            self._reported.clear()

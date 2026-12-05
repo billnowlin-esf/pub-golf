@@ -69,6 +69,7 @@ and paste them into that environment's service variables. Never commit them.
 | `SESSION_SIGNING_KEY`                 | ✓ | ✓ | ✓ | **yes** | 32 bytes, base64url; unique per environment |
 | `FIELD_ENCRYPTION_KEY`                | ✓ | ✓ | ✓ | **yes** | Encrypts sensitive columns. Losing it loses that data |
 | `BACKUP_ENCRYPTION_KEY`               | ✓ | ✓ | ✓ | **yes** | Encrypts the backup file. Keep a copy outside Railway |
+| `ADMIN_BOOTSTRAP_PASSWORD`            | ✓ (keep) | until bootstrapped | until bootstrapped | **yes** | ≥ 16 chars. Required while no admin exists. See [First admin](#first-admin-bootstrap) |
 | `TRUSTED_PROXIES`                     | empty for now | empty for now | empty for now | no | See below |
 | `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS`  | `0` | `0` | `0` | no | Read by Railway. No overlap between releases |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15` | `15` | `15` | no | Read by Railway. Time to write the final backup after SIGTERM |
@@ -77,10 +78,32 @@ and paste them into that environment's service variables. Never commit them.
 | `BACKUP_INTERVAL_SECONDS`             | opt | opt | opt | no | Default 900 |
 | `SESSION_TTL_SECONDS`                 | opt | opt | opt | no | Default 30 days |
 | `LOG_LEVEL`                           | opt | opt | opt | no | Default `INFO` |
+| `LOG_RETENTION_DAYS`                  | opt | opt | opt | no | Admin > Logs keeps events this long. Default 90 |
 
 Railway sets `PORT`, `RAILWAY_VOLUME_MOUNT_PATH` and `RAILWAY_ENVIRONMENT_NAME`
 itself. There are no third-party API keys yet. When one is added, give each
 environment its own key.
+
+### First admin (bootstrap)
+
+The first admin is the **protected owner**. The database will not let anyone
+remove the owner's admin rights or delete the owner. Database triggers enforce
+this, so no endpoint can get around it. There can only ever be one owner.
+
+1. Set `ADMIN_BOOTSTRAP_PASSWORD` on the environment (16+ characters, unique
+   per environment). On testing, staging and production the app **won't
+   start** while no admin exists and this variable is unset.
+2. Register an account, sign in, and call `POST /api/admin/bootstrap` with
+   `{"bootstrap_password": "..."}`. That account becomes admin and owner.
+   `GET /api/admin/bootstrap` tells the client whether to offer this screen.
+3. Once any admin exists, the endpoint refuses (409) whatever password is
+   given. On **staging and production**, remove the variable after
+   bootstrapping. Admin > Logs shows `bootstrap_password_still_set` on every
+   start until you do, and the drift check reminds you too.
+4. On **testing**, keep the variable. The reset endpoint wipes every user
+   including the owner, so testing needs to bootstrap again after each reset.
+
+Every bootstrap attempt, successful or not, appears in Admin > Logs.
 
 ### `TRUSTED_PROXIES`: leave it empty until the range is known
 
@@ -154,6 +177,28 @@ Limits:
 
 You can also write a snapshot by hand from the dashboard, in the same format
 with `"source": "manual"`.
+
+## Admin > Logs
+
+Every feature records what it does in the `event_log` table, and admins read
+it with `GET /api/admin/logs` (newest first; filter with `category` and
+`level`, page with `before_id`). Events are also written to the process logs.
+
+| Category   | Events |
+|------------|--------|
+| `system`   | `started` (version, migrations applied, admin status), `startup_failed`, `backup_failed` |
+| `auth`     | `registered`, `login`, `login_failed`, `logout` |
+| `admin`    | `bootstrapped_owner`, `bootstrap_failed`, `bootstrap_password_still_set`, `admin_granted`, `admin_revoked`, `owner_change_refused` |
+| `security` | `rate_limited` (at most once per key every 5 minutes), `cross_origin_refused` |
+| `testing`  | `database_reset` |
+
+IP addresses are stored encrypted with `FIELD_ENCRYPTION_KEY`. A failed login
+records the account id if the account exists, never the attempted username.
+Events older than `LOG_RETENTION_DAYS` are deleted at startup and on every
+backup interval. `GET /api/admin/stats` shows the time of the last successful
+backup and the last backup error.
+
+New features must record their events here too.
 
 ## Rules that keep SQLite safe
 

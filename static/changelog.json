@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.2",
+    "date": "2026-12-05",
+    "changes": [
+      "Add the event log behind Admin > Logs: system, auth, admin, security and testing events, IPs encrypted at rest, retention pruning (LOG_RETENTION_DAYS). New endpoint GET /api/admin/logs.",
+      "Add first-admin bootstrap with ADMIN_BOOTSTRAP_PASSWORD, required only while no admin exists. The bootstrapped admin is the protected owner, enforced by database triggers.",
+      "Add admin user list and grant/revoke admin endpoints; admin stats now show backup status."
+    ]
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-05",
     "changes": [

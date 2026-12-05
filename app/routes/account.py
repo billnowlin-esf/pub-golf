@@ -16,4 +16,5 @@ def me(user: sqlite3.Row = Depends(current_user)) -> dict:
         "username": user["username"],
         "display_name": user["display_name"],
         "is_admin": bool(user["is_admin"]),
+        "is_owner": bool(user["is_owner"]),
     }

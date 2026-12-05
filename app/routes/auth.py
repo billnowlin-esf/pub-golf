@@ -67,6 +67,8 @@ def register(body: RegisterBody, request: Request, response: Response,
                  password_hash, now, now),
             )
             _start_session(request, response, conn, cur.lastrowid)
+            get_state(request).events.record(conn, "registered", category="auth", user_id=cur.lastrowid,
+                                             ip=client_ip(request))
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="username already taken") from None
     return {"id": cur.lastrowid, "username": body.username}
@@ -79,7 +81,12 @@ def login(body: LoginBody, request: Request, response: Response,
     enforce(request, f"login:ip:{client_ip(request)}", LOGIN_PER_IP)
     enforce(request, f"login:user:{norm}", LOGIN_PER_USER)
     row = conn.execute("SELECT id, password_hash FROM users WHERE username_norm = ?", (norm,)).fetchone()
+    events = get_state(request).events
     if not verify_password(row["password_hash"] if row else None, body.password):
+        # Never record the attempted username: it is sometimes a mistyped password.
+        events.record(conn, "login_failed", category="auth", level="warning",
+                      user_id=row["id"] if row else None, ip=client_ip(request),
+                      detail={"known_user": row is not None})
         raise HTTPException(status_code=401, detail="wrong username or password")
     new_hash = hash_password(body.password) if needs_rehash(row["password_hash"]) else None
     with db.transaction(conn):
@@ -87,6 +94,8 @@ def login(body: LoginBody, request: Request, response: Response,
             conn.execute("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
                          (new_hash, int(time.time()), row["id"]))
         _start_session(request, response, conn, row["id"])
+        events.record(conn, "login", category="auth", user_id=row["id"], ip=client_ip(request),
+                      detail={"rehashed": bool(new_hash)})
     return {"id": row["id"]}
 
 
@@ -96,8 +105,13 @@ def logout(request: Request, response: Response, conn: sqlite3.Connection = Depe
                                      request.cookies.get(SESSION_COOKIE))
     if token_hash is not None:
         with db.transaction(conn):
-            conn.execute("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
-                         (int(time.time()), token_hash))
+            session = conn.execute("SELECT user_id FROM sessions WHERE token_hash = ? AND revoked_at IS NULL",
+                                   (token_hash,)).fetchone()
+            if session is not None:
+                conn.execute("UPDATE sessions SET revoked_at = ? WHERE token_hash = ?",
+                             (int(time.time()), token_hash))
+                get_state(request).events.record(conn, "logout", category="auth", user_id=session["user_id"],
+                                                 ip=client_ip(request))
     response.delete_cookie(SESSION_COOKIE, path="/", secure=get_state(request).settings.cookie_secure,
                            httponly=True, samesite="strict")
     return {"status": "signed out"}

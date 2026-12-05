@@ -29,9 +29,15 @@ def client_ip(request: Request) -> str:
     return resolve_client_ip(peer, request.headers.get("x-forwarded-for"), st.settings.trusted_proxies)
 
 
-def enforce(request: Request, key: str, limit: Limit) -> None:
-    retry_after = get_state(request).limiter.hit(key, limit)
+def enforce(request: Request, key: str, limit: Limit, user_id: int | None = None) -> None:
+    """Apply a rate limit. key is "<action>:<kind>:<identifier>"; only "<action>:<kind>" is logged."""
+    st = get_state(request)
+    retry_after = st.limiter.hit(key, limit)
     if retry_after is not None:
+        if st.limiter.should_report(key):
+            st.events.write("rate_limited", category="security", level="warning", user_id=user_id,
+                            ip=client_ip(request), detail={"scope": ":".join(key.split(":")[:2]),
+                                                           "path": request.url.path})
         raise HTTPException(
             status_code=429,
             detail="too many requests",
@@ -57,6 +63,9 @@ def api_guard(request: Request) -> None:
     if request.method in UNSAFE_METHODS:
         origin = request.headers.get("origin")
         if origin and urlsplit(origin).netloc != request.headers.get("host"):
+            get_state(request).events.write(
+                "cross_origin_refused", category="security", level="warning", ip=client_ip(request),
+                detail={"origin": origin[:200], "path": request.url.path})
             raise HTTPException(status_code=403, detail="cross-origin request refused")
 
 
@@ -72,7 +81,7 @@ def current_user(request: Request, conn: sqlite3.Connection = Depends(get_db)) -
     ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="session expired")
-    enforce(request, f"api:user:{row['id']}", API_PER_USER)
+    enforce(request, f"api:user:{row['id']}", API_PER_USER, user_id=row["id"])
     return row
 
 

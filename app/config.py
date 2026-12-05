@@ -63,6 +63,8 @@ class Settings:
     trusted_proxies: tuple = ()
     enable_test_reset: bool = False
     log_proxy_peers: bool = False
+    admin_bootstrap_password: str | None = field(default=None, repr=False)
+    log_retention_days: int = 90
     backup_interval_seconds: int = 900
     session_ttl_seconds: int = 30 * 24 * 3600
     cookie_secure: bool = True
@@ -120,6 +122,12 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     if log_proxy_peers and app_env not in {"testing", "test"}:
         raise ConfigError("LOG_PROXY_PEERS may only be set when APP_ENV=testing")
 
+    # Lets the first signed-in user become the protected owner. Only needed
+    # while no admin exists; see app/routes/bootstrap.py.
+    bootstrap = env.get("ADMIN_BOOTSTRAP_PASSWORD", "").strip() or None
+    if bootstrap is not None and len(bootstrap) < 16:
+        raise ConfigError("ADMIN_BOOTSTRAP_PASSWORD must be at least 16 characters")
+
     data_dir = env.get("DATA_DIR") or env.get("RAILWAY_VOLUME_MOUNT_PATH")
     if not data_dir:
         if app_env in DEPLOYED_ENVS:
@@ -129,8 +137,13 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     try:
         backup_interval = int(env.get("BACKUP_INTERVAL_SECONDS", "900"))
         session_ttl = int(env.get("SESSION_TTL_SECONDS", str(30 * 24 * 3600)))
+        log_retention = int(env.get("LOG_RETENTION_DAYS", "90"))
     except ValueError as exc:
-        raise ConfigError("BACKUP_INTERVAL_SECONDS and SESSION_TTL_SECONDS must be integers") from exc
+        raise ConfigError(
+            "BACKUP_INTERVAL_SECONDS, SESSION_TTL_SECONDS and LOG_RETENTION_DAYS must be integers"
+        ) from exc
+    if log_retention < 1:
+        raise ConfigError("LOG_RETENTION_DAYS must be at least 1")
     if backup_interval < 60:
         raise ConfigError("BACKUP_INTERVAL_SECONDS must be at least 60")
 
@@ -143,6 +156,8 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         trusted_proxies=_networks(env.get("TRUSTED_PROXIES")),
         enable_test_reset=enable_test_reset,
         log_proxy_peers=log_proxy_peers,
+        admin_bootstrap_password=bootstrap,
+        log_retention_days=log_retention,
         backup_interval_seconds=backup_interval,
         session_ttl_seconds=session_ttl,
         cookie_secure=app_env not in LOCAL_ENVS,

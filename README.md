@@ -21,9 +21,10 @@ app/
   ratelimit.py     per-IP and per-user sliding-window limits
   clientip.py      client IP from X-Forwarded-For, trusted proxies only
   fence.py         per-device sequence fence for offline edits
+  eventlog.py      event log behind Admin > Logs (IPs encrypted, retention pruning)
   middleware.py    startup gate (/api 503 until ready), Cache-Control policy
   deps.py          shared FastAPI dependencies (db, current user, guards)
-  routes/          health, meta, auth, account, admin, testing (reset)
+  routes/          health, meta, auth, account, bootstrap, admin, testing (reset)
 static/            app shell (placeholder), js/version.js (CLIENT_BUILD), changelog.json
 scripts/           check_version.py, install-hooks.sh, generate_keys.py, restore_backup.py,
                    railway_settings.py (export/check Railway settings against railway.json)
@@ -58,7 +59,12 @@ survive a restart in this mode.
 | POST   | `/api/auth/login`     | `{username, password}` → sets session cookie |
 | POST   | `/api/auth/logout`    | revokes the session server-side |
 | GET    | `/api/account/me`     | current user |
-| GET    | `/api/admin/stats`    | admins only |
+| GET    | `/api/admin/bootstrap` | `{available}`: whether the first-admin bootstrap is open |
+| POST   | `/api/admin/bootstrap` | `{bootstrap_password}` → caller becomes admin and protected owner; only while no admin exists |
+| GET    | `/api/admin/stats`    | admins only; includes last backup time/error |
+| GET    | `/api/admin/logs`     | admins only; Admin > Logs (`limit`, `before_id`, `category`, `level`) |
+| GET    | `/api/admin/users`    | admins only |
+| PUT    | `/api/admin/users/{id}/admin` | admins only; `{is_admin}`; the owner can't be demoted |
 | POST   | `/api/testing/reset`  | exists only when `ENABLE_TEST_RESET=1` and `APP_ENV=testing` |
 
 Every `/api` response carries `X-App-Version` and `X-Min-Client-Build`.
@@ -74,6 +80,13 @@ Every `/api` response carries `X-App-Version` and `X-Min-Client-Build`.
   new nullable columns, or NOT NULL columns with a constant DEFAULT. Never
   rename or drop columns there.
 - **Sensitive columns** store `FieldCipher` ciphertext and use an `_enc` suffix.
+- **Every feature shows up in Admin > Logs.** Record events with
+  `state.events.record(conn, ...)` (inside the request's transaction) or
+  `state.events.write(...)` (no transaction open). Never put secrets or
+  typed credentials in `detail`.
+- **The owner is protected by the database** (`schema.TRIGGERS`). Don't
+  work around the triggers. Only the testing reset lifts them, and only
+  inside its own transaction.
 - **Offline writes** from the client's outbox should carry a client-generated
   ID (so retried creates are idempotent) and a per-device sequence number
   checked with `app.fence.check_and_advance` (so older edits never overwrite
