@@ -1,4 +1,4 @@
-"""In-memory sliding-window rate limiting, keyed per IP and per user.
+"""In-memory sliding-window rate limiting, keyed per IP, per session and per user.
 
 In-memory state is correct here because there is exactly one process (one
 worker, one replica). Counters reset on restart, which is acceptable.
@@ -26,7 +26,14 @@ LOGIN_PER_USER = Limit(10, 900)
 # A whole group may sign up in the same hour from one address. Until
 # TRUSTED_PROXIES is set, every visitor shares the proxy's address too.
 REGISTER_PER_IP = Limit(60, 3600)
+# Every /api request is counted once before anything else: against its session
+# when it carries a session cookie this server signed, otherwise against its
+# address. Signed-in people on one Wi-Fi network (or behind a proxy whose range
+# isn't in TRUSTED_PROXIES) therefore never share a limit with each other. Only
+# signed-out requests share one.
 API_PER_IP = Limit(600, 60)
+API_PER_SESSION = Limit(600, 60)
+# Counted again per account on every signed-in route, across all its devices.
 API_PER_USER = Limit(300, 60)
 TEST_RESET_PER_IP = Limit(30, 60)
 BOOTSTRAP_PER_IP = Limit(5, 900)

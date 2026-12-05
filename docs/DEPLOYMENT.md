@@ -273,9 +273,12 @@ peer. On Railway that peer is Railway's edge proxy, not the user.
 `X-Forwarded-For` is honoured only when the peer is inside `TRUSTED_PROXIES`.
 
 **Empty is the safe state.** The app ignores forwarding headers, so every
-request appears to come from the proxy and the per-IP rate limits act as one
-shared limit. That is degraded, because a busy night could lock out users behind
-the same proxy. But it is safe: a spoofed header cannot get around the limit.
+request appears to come from the proxy and the per-address rate limits act as
+one shared limit. Signed-in requests are limited per session, not per address,
+so they are not affected. The shared limits are the ones for signing in,
+signing up, and API calls made while signed out. That is degraded, because
+heavy signed-out traffic could keep people from signing in for a few minutes.
+But it is safe: a spoofed header cannot get around the limit.
 
 To find the range:
 

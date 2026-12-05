@@ -4,9 +4,9 @@ A starting point for small, offline-capable progressive web apps:
 
 - **Server:** FastAPI on one uvicorn process, SQLite (WAL) on a Railway volume.
   It provides additive migrations, a startup gate, signed sessions, Argon2id
-  passwords, per-user and per-IP rate limits, encrypted fields and backups, an
-  event log, a protected owner account, and a per-device fence for offline
-  edits.
+  passwords, rate limits (per account, per session, and per address when
+  signed out), encrypted fields and backups, an event log, a protected owner
+  account, and a per-device fence for offline edits.
 - **Client:** vanilla JavaScript with no build step. It provides a service
   worker, an IndexedDB outbox for offline writes, an update-required screen,
   sign-in, account and admin screens, and a hash router your screens plug
@@ -104,8 +104,9 @@ The example feature is a working reference for each step: `app/example/`,
    delete their accounts. Add the table to `RESETTABLE_TABLES` so the testing
    reset wipes it.
 2. **Routes** go in `app/<feature>/routes.py` under `/api/<feature>`, listed
-   in `app/routes.py`. They run behind the core guard: startup gate, per-IP
-   rate limit, same-origin writes, and refusal of outdated clients. Use
+   in `app/routes.py`. They run behind the core guard: startup gate, rate
+   limit (per session when signed in, per address when not), same-origin
+   writes, and refusal of outdated clients. Use
    `core.deps.current_user` (or `require_admin`) and `get_db`.
 3. **Every change goes in the event log:** `get_state(request).events.record(conn, "thing_done",
    category="<feature>", user_id=..., ip=client_ip(request), detail={...})`
@@ -172,6 +173,10 @@ Rules the core relies on:
 - **API GETs are cached by the service worker** (network first). Responses
   from `/api/auth`, `/api/account` and `/api/admin` are `no-store` and never
   cached. The cache is cleared on sign-out and when another user signs in.
+- **Event streams skip the service worker.** A GET that asks for
+  `text/event-stream` (an `EventSource`, or `fetch` with that `Accept`
+  header) goes straight to the network. A stream answered by the worker would
+  keep it busy, and a new version could not take over until the stream closed.
 
 ## Versions and updates
 

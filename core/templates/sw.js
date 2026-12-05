@@ -8,6 +8,7 @@
 //   API GETs               network first; on failure, the last cached copy
 //                          (never responses marked no-store: auth, account, admin)
 //   API writes             not handled here: the client outbox queues them
+//   event streams          not handled here: they go straight to the network
 const CACHE = "__CACHE_NAME__";
 const API_CACHE = CACHE + "-api";
 const PRECACHE = __PRECACHE__;
@@ -72,6 +73,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/health/") || url.pathname === "/sw.js") return;
+  // A stream (server-sent events) answered here would keep this worker busy
+  // for as long as it stays open, and a new version could not take over
+  // until it closed. Leave it to the browser.
+  if ((request.headers.get("Accept") || "").includes("text/event-stream")) return;
   if (url.pathname.startsWith("/api/")) {
     if (url.pathname.startsWith("/api/docs") || url.pathname === "/api/openapi.json") return;
     event.respondWith(apiGet(request));

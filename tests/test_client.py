@@ -77,6 +77,14 @@ def test_service_worker_cache_name_and_precache(client):
     assert "__CACHE_NAME__" not in sw and "__PRECACHE__" not in sw
 
 
+def test_service_worker_leaves_event_streams_alone(client):
+    # A stream answered by the worker keeps it busy, so a new version can't
+    # take over until the stream closes. The browser check exercises this too.
+    sw = client.get("/sw.js").text
+    handler = sw[sw.index('self.addEventListener("fetch"'):]
+    assert handler.index('"text/event-stream"') < handler.index("event.respondWith")
+
+
 def test_cache_name_changes_with_client_files(monkeypatch, tmp_path):
     before = shell.cache_name()
     extra = STATIC / "app" / "zz-cache-name-probe.txt"

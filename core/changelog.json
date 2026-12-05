@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.0.4",
+    "date": "2026-12-05",
+    "changes": [
+      "Signed-in requests are rate limited per session instead of per address (600 a minute each), so people on one Wi-Fi network, or behind a proxy whose range isn't in TRUSTED_PROXIES, no longer use up each other's limit. Signed-out requests are still limited per address, and so is a signed cookie whose session has ended. The per-account limit (300 a minute) and the sign-in and sign-up limits are unchanged.",
+      "The service worker leaves event streams alone: a GET that asks for text/event-stream goes straight to the network. A stream answered by the worker kept it busy, so a new version could not take over while the stream was open."
+    ]
+  },
+  {
     "version": "1.0.3",
     "date": "2026-12-05",
     "changes": [
