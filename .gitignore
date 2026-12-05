@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Local data: databases, backups, lock files. Never commit these.
+data/
+*.db
+*.db-wal
+*.db-shm
+*.enc
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Node (tests/e2e only)
+node_modules/
