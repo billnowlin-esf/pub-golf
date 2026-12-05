@@ -93,10 +93,18 @@ lists the optional ones.
 If the deployment keeps restarting, the deploy log names the problem: a
 missing variable, a missing volume, or a missing `ADMIN_BOOTSTRAP_PASSWORD`.
 
+**HTTPS:** Railway gives the domain (and any custom domain) a certificate and
+redirects plain HTTP to HTTPS at its edge. The app adds
+`Strict-Transport-Security`, so browsers use HTTPS directly after the first
+visit, and its session cookie is `Secure` and `__Host-` prefixed, so it is
+never sent over plain HTTP. Always share the `https://` address.
+
 ### 6. Claim the owner account
 
-Open `https://<your-domain>/`, create an account, then open **Admin setup**
-in the menu and enter the `ADMIN_BOOTSTRAP_PASSWORD`. That account becomes
+There is no built-in admin account, and the bootstrap password is not a
+sign-in password. Open `https://<your-domain>/`, **create an account** with
+your own username and password, then open **Admin setup** in the menu and
+enter the `ADMIN_BOOTSTRAP_PASSWORD`. That account becomes
 admin and the protected owner. On staging or production, remove the variable
 afterwards. On testing, keep it: the reset endpoint deletes every account,
 including the owner. [First admin](#first-admin-bootstrap) has the details.

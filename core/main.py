@@ -30,7 +30,7 @@ from . import client, db, identity
 from .backup import write_encrypted_backup
 from .config import Settings, load_settings
 from .deps import api_guard
-from .middleware import HeadersMiddleware, ProxyPeerLogMiddleware, StartupGateMiddleware
+from .middleware import HeadersMiddleware, HttpsMiddleware, ProxyPeerLogMiddleware, StartupGateMiddleware
 from .routes import account, admin, auth, bootstrap, health, meta, testing
 from .state import AppState
 
@@ -166,6 +166,7 @@ def create_app(settings: Settings | None = None, on_fatal: Callable[[], None] = 
     # Added last = outermost. Headers wraps the gate so 503s get headers too.
     app.add_middleware(StartupGateMiddleware, state_getter=lambda: st)
     app.add_middleware(HeadersMiddleware)
+    app.add_middleware(HttpsMiddleware, enforce=st.settings.is_deployed)
     if st.settings.log_proxy_peers:
         app.add_middleware(ProxyPeerLogMiddleware, trusted_proxies=st.settings.trusted_proxies)
         log.warning("LOG_PROXY_PEERS is on: logging socket peers and forwarding headers")
