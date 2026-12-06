@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.4.3",
+    "date": "2026-12-06",
+    "changes": [
+      "The highlight behind the selected tab at the bottom of the screen now sits centred on its icon, also with larger text sizes."
+    ]
+  },
+  {
     "version": "0.4.2",
     "date": "2026-12-05",
     "changes": [

@@ -130,18 +130,22 @@ html[data-signed-in="no"] .pg-settings-link { display: none; }
 #core-nav:empty { display: none; }
 #core-nav a {
   position: relative; flex: 1 1 0; max-width: 8rem; min-width: 0; min-height: var(--pg-nav-height);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem;
-  padding: .4rem .15rem .35rem; border-radius: 12px; opacity: 1; background: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .2rem;
+  padding: var(--pg-nav-icon-top) .15rem .35rem; border-radius: 12px; opacity: 1; background: none;
   color: var(--pg-muted); font-size: .7rem; font-weight: 650; line-height: 1.1; white-space: nowrap;
   --pg-nav-icon: url(/app/icons/nav-more.svg);
+  /* The icon sits at a fixed distance from the top, so the highlight behind
+     it can be centred on it whatever the label's size. */
+  --pg-nav-icon-top: .7rem; --pg-nav-icon-size: 1.5rem; --pg-nav-pill-height: 1.95rem;
 }
 #core-nav a.active, #core-nav a:hover { background: none; }
 #core-nav a::before {
-  content: ""; width: 1.5rem; height: 1.5rem; flex: none; background: currentColor;
+  content: ""; width: var(--pg-nav-icon-size); height: var(--pg-nav-icon-size); flex: none; background: currentColor;
   -webkit-mask: var(--pg-nav-icon) center / contain no-repeat; mask: var(--pg-nav-icon) center / contain no-repeat;
 }
 #core-nav a::after {
-  content: ""; position: absolute; z-index: -1; top: .3rem; left: 50%; width: 3.6rem; height: 1.95rem; margin-left: -1.8rem;
+  content: ""; position: absolute; z-index: -1; left: 50%; width: 3.6rem; margin-left: -1.8rem;
+  height: var(--pg-nav-pill-height); top: calc(var(--pg-nav-icon-top) - (var(--pg-nav-pill-height) - var(--pg-nav-icon-size)) / 2);
   border-radius: 999px; background: var(--pg-accent-soft); opacity: 0; transform: scaleX(.55);
   transition: opacity .16s ease, transform .16s ease;
 }
