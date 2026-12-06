@@ -414,13 +414,23 @@
     U.icon("receipt"), text || "Add the tab");
   }
 
-  function playTab(box, state) {
+  function playTab(page, state) {
     let shownHole = null;
+    // A redraw builds the new screen off the page and swaps it in at once. The page is never
+    // empty or short in between, so it keeps its place: emptying it first sent iPhones back to
+    // the top after every + or −.
     function update(game) {
-      const strip = box.querySelector(".pg-holes");
+      const strip = page.querySelector(".pg-holes");
       const scroll = strip ? strip.scrollLeft : null;
-      queueMicrotask(U.holdFocus(box));     // after this redraw, give the focus back to the same control
-      Core.clear(box);
+      const top = window.scrollY;
+      queueMicrotask(U.holdFocus(page));    // after this redraw, give the focus back to the same control
+      const box = document.createDocumentFragment();
+      const settle = fill(box, game, scroll);
+      page.replaceChildren(box);
+      if (settle) settle();
+      if (Math.abs(window.scrollY - top) > 1) window.scrollTo(0, top);
+    }
+    function fill(box, game, scroll) {
       if (!game.holes.length || !game.players.length) {
         box.append(h("div", { class: "pg-card" }, U.empty("flag", "Not ready to play yet",
           !game.holes.length ? "Add the bars and drinks for this course first." : "Add the players first.",
@@ -494,13 +504,15 @@
           : U.button(last ? "Last hole" : `Hole ${index + 2}`, { kind: scored === game.players.length ? "primary" : "soft",
             icon: "right", disabled: last, onclick: () => pick(game.holes[index + 1].id) })));
 
-      // Keep the hole strip where it was; when the hole changes, bring its pill into view.
-      if (shownHole === hole.id && scroll !== null) pills.scrollLeft = scroll;
-      else {
+      // Once it is on the page: keep the hole strip where it was; when the hole changes, bring
+      // its pill into view.
+      const same = shownHole === hole.id && scroll !== null;
+      shownHole = hole.id;
+      return () => {
+        if (same) { pills.scrollLeft = scroll; return; }
         const on = pills.querySelector(".on");
         if (on) pills.scrollLeft = Math.max(0, on.offsetLeft - pills.clientWidth / 2 + on.offsetWidth / 2);
-      }
-      shownHole = hole.id;
+      };
     }
     return { update, destroy() {} };
   }

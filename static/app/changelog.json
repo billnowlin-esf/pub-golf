@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.4.4",
+    "date": "2026-12-06",
+    "changes": [
+      "Keeping score no longer jumps the Play screen back to the top. Tapping + or − for someone far down the list leaves the list where you scrolled it, so a second tap lands on the same player."
+    ]
+  },
+  {
     "version": "0.4.3",
     "date": "2026-12-06",
     "changes": [
