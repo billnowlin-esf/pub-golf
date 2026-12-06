@@ -121,7 +121,7 @@
       const player = game.players.find((p) => p.id === playerId);
       if (!player) return;
       const mine = S.penaltiesOf(game, playerId, holeId);
-      Core.clear(list).append(...mine.map((pen) => h("li", { class: pen.strokes < 0 ? "reward" : null },
+      U.fill(list, mine.map((pen) => h("li", { class: pen.strokes < 0 ? "reward" : null },
         h("span", {}, `${U.signed(pen.strokes)} ${pen.label}`, pen.by ? h("small", {}, ` · ${pen.by}`) : null),
         U.iconButton("x", `Remove ${pen.label}`, { onclick: () => send(game, { type: "penalty.delete", id: pen.id },
           `Remove “${pen.label}” from ${player.name}`) }))));
@@ -132,7 +132,7 @@
       // A hole's own hazards come with their penalty, without cluttering every other hole.
       if (hole && hole.bunker && !has(S.BUNKER_RULE)) rules.unshift(S.BUNKER_RULE);
       if (hole && hole.water && !has(S.WATER_RULE)) rules.unshift(S.WATER_RULE);
-      Core.clear(chips).append(...rules.map((rule) => h("button", { type: "button",
+      U.fill(chips, rules.map((rule) => h("button", { type: "button",
         class: "pg-chip pg-rule-chip" + (rule.strokes < 0 ? " reward" : ""), onclick: () => add(game, player, rule) },
       rule.label, h("b", {}, U.signed(rule.strokes)))));
     }
@@ -187,13 +187,12 @@
       const cell = S.scoreOf(game, playerId, holeId);
       const strokes = cell ? cell.strokes : null;
       me.body.classList.toggle("pg-readonly", !live);
-      Core.clear(now);
-      if (strokes !== null) now.append(h("strong", { class: "pg-tone-" + U.scoreTone(strokes, hole.par) }, String(strokes)));
-      now.append(h("span", {}, strokes === null ? "No score yet" : U.scoreName(strokes, hole.par)));
+      U.fill(now, strokes !== null ? h("strong", { class: "pg-tone-" + U.scoreTone(strokes, hole.par) }, String(strokes)) : null,
+        h("span", {}, strokes === null ? "No score yet" : U.scoreName(strokes, hole.par)));
       where.textContent = `${holeTitle(hole, number)} · par ${hole.par}${hole.drink ? ` · ${hole.drink}` : ""}`;
       const top = Math.max(10, hole.par + 4, strokes || 0);
       const refocus = U.holdFocus(pad);
-      Core.clear(pad).append(...Array.from({ length: top }, (_, i) => i + 1).map((n) => h("button", { type: "button",
+      U.fill(pad, Array.from({ length: top }, (_, i) => i + 1).map((n) => h("button", { type: "button",
         class: (n === hole.par ? "par" : "") + (n === strokes ? " on" : ""), "aria-pressed": n === strokes ? "true" : "false",
         "aria-label": `${n} ${n === 1 ? "stroke" : "strokes"}`, onclick: () => set(n) }, String(n))));
       refocus();
@@ -201,11 +200,8 @@
       penalties.update(game);
       note.readOnly = !live;
       if (document.activeElement !== note) note.value = cell ? cell.note : "";
-      Core.clear(locked);
-      if (!live) {
-        locked.append(U.notice(game.status === "finished" ? "This round is finished. Reopen it to change scores."
-          : "Scores open up when the round starts.", "info", "clock"));
-      }
+      U.fill(locked, live ? null : U.notice(game.status === "finished" ? "This round is finished. Reopen it to change scores."
+        : "Scores open up when the round starts.", "info", "clock"));
     }
 
     U.sheet({
@@ -247,7 +243,7 @@
       // Someone who paid and was later removed from the game stays on the tab.
       if (payer && !options.some((o) => o.id === payer)) options.push({ id: payer, name: row.payer || "Someone" });
       const refocus = U.holdFocus(people);
-      Core.clear(people).append(...options.map((o) => h("button", { type: "button",
+      U.fill(people, options.map((o) => h("button", { type: "button",
         class: "pg-chip pg-payer" + (o.id === payer ? " on" : ""), "aria-pressed": o.id === payer ? "true" : "false",
         "data-focus": `payer:${o.id}`,
         onclick: () => { payer = o.id === payer ? null : o.id; U.vibrate(); drawPeople(); } }, o.name)));
@@ -335,13 +331,13 @@
       if (!game || !game.players.some((p) => p.id === playerId)) { me.close(); return; }
       me.body.classList.toggle("pg-readonly", game.status !== "live");
       const row = S.standings(game).find((r) => r.player_id === playerId);
-      Core.clear(summary).append(
+      U.fill(summary,
         h("span", { class: "pg-chip accent" }, row.started ? `${U.toPar(row.to_par)} to par` : "Not started"),
         h("span", { class: "pg-chip" }, U.plural(row.strokes, "stroke")),
         row.penalties ? h("span", { class: "pg-chip " + (row.penalties > 0 ? "bad" : "good") },
           `penalties ${U.signed(row.penalties)}`) : null,
         h("span", { class: "pg-chip" }, `${row.played} of ${U.plural(game.holes.length, "hole")}`));
-      Core.clear(holes).append(...game.holes.map((hole, i) => {
+      U.fill(holes, game.holes.map((hole, i) => {
         const cell = S.scoreOf(game, playerId, hole.id);
         const strokes = cell ? cell.strokes : null;
         const pens = S.penaltiesOf(game, playerId, hole.id);
@@ -380,29 +376,33 @@
     ];
   }
 
-  function stepper(state, game, player, hole, strokes) {
-    let current = strokes;       // counts on by itself, so fast taps never wait for a redraw
+  // The − n + beside a name. It stays in the page while scores change: set() shows a
+  // score that came from a redraw, and a tap counts on from whatever is showing.
+  function stepper(game, player, hole, number) {
+    let current = null;          // counts on by itself, so fast taps never wait for a redraw
     const out = h("output", { class: "pg-stepper-value" });
     const less = U.iconButton("minus", `One less for ${player.name}`, { kind: "pg-stepper-btn" });
     const more = U.iconButton("plus", `One more for ${player.name}`, { kind: "pg-stepper-btn" });
-    const number = game.holes.indexOf(hole) + 1;
     const show = () => {
       out.textContent = current === null ? "–" : String(current);
       out.className = "pg-stepper-value pg-tone-" + U.scoreTone(current, hole.par);
       less.disabled = current === null;
       more.disabled = current !== null && current >= 99;
     };
-    const set = (next) => {
+    const tap = (next) => {
       current = next;
       show();
       U.vibrate();
       S.scoreSoon(game.id, player.id, hole.id, next,
         next === null ? `Clear ${player.name}'s score on hole ${number}` : `${player.name}: ${next} on hole ${number}`);
     };
-    less.addEventListener("click", () => set(current === null || current <= 1 ? null : current - 1));
-    more.addEventListener("click", () => set(current === null ? 1 : current + 1));
+    less.addEventListener("click", () => tap(current === null || current <= 1 ? null : current - 1));
+    more.addEventListener("click", () => tap(current === null ? 1 : current + 1));
     show();
-    return h("div", { class: "pg-stepper", role: "group", "aria-label": `${player.name}'s strokes` }, less, out, more);
+    return {
+      el: h("div", { class: "pg-stepper", role: "group", "aria-label": `${player.name}'s strokes` }, less, out, more),
+      set(strokes) { if (strokes !== current) { current = strokes; show(); } },
+    };
   }
 
   // One small chip on the hole card: tap it to say what the drinks cost and who paid.
@@ -414,93 +414,172 @@
     U.icon("receipt"), text || "Add the tab");
   }
 
+  // The Play screen is built once and then kept. A redraw (after every tap, and
+  // whenever another phone changes something) only touches the pieces whose
+  // content changed: a new score changes some text, never the buttons. The page
+  // keeps its height and its place, and a second tap lands on the same button.
   function playTab(box, state) {
-    let shownHole = null;
-    function update(game) {
-      const strip = box.querySelector(".pg-holes");
-      const scroll = strip ? strip.scrollLeft : null;
-      queueMicrotask(U.holdFocus(box));     // after this redraw, give the focus back to the same control
-      Core.clear(box);
-      if (!game.holes.length || !game.players.length) {
-        box.append(h("div", { class: "pg-card" }, U.empty("flag", "Not ready to play yet",
-          !game.holes.length ? "Add the bars and drinks for this course first." : "Add the players first.",
-          U.button("Open setup", { kind: "primary", icon: "sliders", onclick: () => state.go("setup") }))));
-        return;
-      }
-      if (game.status === "planned") {
-        box.append(h("div", { class: "pg-big-action" },
-          h("h2", {}, "Ready to tee off?"),
-          h("p", {}, `${U.plural(game.holes.length, "hole")} and ${U.plural(game.players.length, "player")}. `
-            + "Anyone signed in can keep score for anyone."),
-          U.button("Start the round", { kind: "primary", block: true, icon: "play", onclick: () => setStatus(state, "live") })));
-        return;
-      }
-      const live = game.status === "live";
-      let index = game.holes.findIndex((x) => x.id === state.holeId);
-      if (index === -1) index = S.currentHoleIndex(game);
-      const hole = game.holes[index];
-      state.holeId = hole.id;
-      const pick = (id) => { state.holeId = id; lastHole.set(game.id, id); state.draw(); };
+    let stage = null;          // which screen is up: nothing to play yet, ready to start, or the round
+    let round = null;
+    const pick = (id) => { state.holeId = id; lastHole.set(state.id, id); state.draw(); };
 
-      if (!live) {
-        box.append(U.notice("This round is finished. Reopen it from the ⋯ menu to change scores.", "info", "trophy"));
-      }
-      const pills = h("nav", { class: "pg-holes", "aria-label": "Holes" }, game.holes.map((x, i) =>
-        h("button", { type: "button", class: "pg-hole-pill" + (x.id === hole.id ? " on" : "") + (S.holeDone(game, x) ? " done" : ""),
-          "aria-label": `Hole ${i + 1}, ${holeTitle(x, i + 1)}`, "aria-current": x.id === hole.id ? "true" : null,
-          onclick: () => pick(x.id) }, String(i + 1))));
-      box.append(pills);
-
-      box.append(h("section", { class: "pg-hole-card" },
-        h("p", { class: "pg-kicker" }, `Hole ${index + 1} of ${game.holes.length}`),
-        h("h2", {}, hole.bar_name || "No bar yet"),
-        h("p", { class: "pg-drink" }, hole.drink || "Any drink"),
-        h("div", { class: "pg-par" }, h("small", {}, "Par"), h("strong", {}, String(hole.par))),
-        h("div", { class: "pg-hole-extra" }, hazards(hole),
-          located(hole) ? h("a", { class: "pg-chip accent", href: App.map.directionsUrl(hole), target: "_blank", rel: "noopener" },
-            U.icon("walk"), "Directions") : null,
-          tabChip(state, game, hole),
-          hole.note ? h("p", { class: "pg-note" }, hole.note) : null)));
-
-      const table = new Map(S.standings(game).map((r) => [r.player_id, r]));
-      let scored = 0;
-      box.append(h("ul", { class: "pg-players" }, game.players.map((player) => {
-        const cell = S.scoreOf(game, player.id, hole.id);
-        const strokes = cell ? cell.strokes : null;
-        if (strokes !== null) scored += 1;
-        const row = table.get(player.id);
-        const pens = S.penaltiesOf(game, player.id, hole.id);
-        return h("li", {},
-          h("button", { type: "button", class: "pg-player-main", "aria-label": `${player.name}: penalties, rewards and notes`,
-            onclick: () => scoreSheet(state, player.id, hole.id) },
-          U.avatar(player.name),
-          h("span", { class: "pg-player-text" }, h("strong", {}, player.name),
-            h("small", {},
-              h("span", {}, row.started ? `${U.toPar(row.to_par)} thru ${row.played}` : "Not started"),
+    // One player's line on a hole. It lasts as long as the player's name and the hole do.
+    function playerRow(game, player, hole, number, live) {
+      const line = h("small", {});
+      const step = live ? stepper(game, player, hole, number) : null;
+      const value = live ? null : h("span", {});
+      const li = h("li", {},
+        h("button", { type: "button", class: "pg-player-main", "aria-label": `${player.name}: penalties, rewards and notes`,
+          onclick: () => scoreSheet(state, player.id, hole.id) },
+        U.avatar(player.name),
+        h("span", { class: "pg-player-text" }, h("strong", {}, player.name), line)),
+        live ? step.el : value);
+      let lineKey = null;
+      let valueKey;
+      return {
+        li,
+        update(strokes, standing, pens, noted) {
+          const summary = standing && standing.started ? `${U.toPar(standing.to_par)} thru ${standing.played}` : "Not started";
+          const key = JSON.stringify([summary, pens.map((p) => [p.strokes, p.label]), noted]);
+          if (key !== lineKey) {
+            lineKey = key;
+            U.fill(line, h("span", {}, summary),
               pens.map((p) => h("span", { class: "pen" + (p.strokes < 0 ? " reward" : "") }, `${U.signed(p.strokes)} ${p.label}`)),
-              cell && cell.note ? h("span", {}, "· note") : null))),
-          live ? stepper(state, game, player, hole, strokes)
-            : h("span", { class: "pg-stepper-value pg-tone-" + U.scoreTone(strokes, hole.par) }, strokes === null ? "–" : String(strokes)));
-      })));
+              noted ? h("span", {}, "· note") : null);
+          }
+          if (step) { step.set(strokes); return; }
+          if (strokes === valueKey) return;
+          valueKey = strokes;
+          value.className = "pg-stepper-value pg-tone-" + U.scoreTone(strokes, hole.par);
+          value.textContent = strokes === null ? "–" : String(strokes);
+        },
+      };
+    }
 
-      const last = index === game.holes.length - 1;
-      box.append(h("p", { class: "pg-hole-status" }, `${scored} of ${game.players.length} scored on this hole`
-        + (live ? " · tap a name for penalties and notes" : "")));
-      box.append(h("div", { class: "pg-hole-nav" },
-        U.button(index === 0 ? "First hole" : `Hole ${index}`, { icon: "left", disabled: index === 0,
-          onclick: () => pick(game.holes[index - 1].id) }),
-        last && live
-          ? U.button("Finish the round", { kind: "primary", icon: "trophy", onclick: () => setStatus(state, "finished") })
-          : U.button(last ? "Last hole" : `Hole ${index + 2}`, { kind: scored === game.players.length ? "primary" : "soft",
-            icon: "right", disabled: last, onclick: () => pick(game.holes[index + 1].id) })));
+    function roundParts(live) {
+      const pills = h("nav", { class: "pg-holes", "aria-label": "Holes" });
+      const card = h("section", { class: "pg-hole-card" });
+      const list = h("ul", { class: "pg-players" });
+      const status = h("p", { class: "pg-hole-status" });
+      const nav = h("div", { class: "pg-hole-nav" });
+      const rows = new Map();     // player id -> { key, row }
+      const keys = {};
+      const changed = (name, key) => { if (keys[name] === key) return false; keys[name] = key; return true; };
+      let shownHole = null;
 
-      // Keep the hole strip where it was; when the hole changes, bring its pill into view.
-      if (shownHole === hole.id && scroll !== null) pills.scrollLeft = scroll;
-      else {
-        const on = pills.querySelector(".on");
-        if (on) pills.scrollLeft = Math.max(0, on.offsetLeft - pills.clientWidth / 2 + on.offsetWidth / 2);
+      function update(game) {
+        let index = game.holes.findIndex((x) => x.id === state.holeId);
+        if (index === -1) index = S.currentHoleIndex(game);
+        const hole = game.holes[index];
+        state.holeId = hole.id;
+
+        if (changed("pills", JSON.stringify(game.holes.map((x, i) => [x.id, holeTitle(x, i + 1)])))) {
+          U.fill(pills, game.holes.map((x, i) => h("button", { type: "button", class: "pg-hole-pill",
+            "aria-label": `Hole ${i + 1}, ${holeTitle(x, i + 1)}`, onclick: () => pick(x.id) }, String(i + 1))));
+        }
+        game.holes.forEach((x, i) => {
+          const pill = pills.children[i];
+          const on = x.id === hole.id;
+          pill.classList.toggle("on", on);
+          pill.classList.toggle("done", S.holeDone(game, x));
+          if (!on) pill.removeAttribute("aria-current");
+          else if (pill.getAttribute("aria-current") !== "true") pill.setAttribute("aria-current", "true");
+        });
+
+        const tab = tabText(S.tabOf(game).rows.find((r) => r.hole.id === hole.id));
+        const directions = located(hole) ? App.map.directionsUrl(hole) : null;
+        if (changed("card", JSON.stringify([index, game.holes.length, hole.bar_name, hole.drink, hole.par, hole.water,
+          hole.bunker, hole.note, directions, tab]))) {
+          U.fill(card,
+            h("p", { class: "pg-kicker" }, `Hole ${index + 1} of ${game.holes.length}`),
+            h("h2", {}, hole.bar_name || "No bar yet"),
+            h("p", { class: "pg-drink" }, hole.drink || "Any drink"),
+            h("div", { class: "pg-par" }, h("small", {}, "Par"), h("strong", {}, String(hole.par))),
+            h("div", { class: "pg-hole-extra" }, hazards(hole),
+              directions ? h("a", { class: "pg-chip accent", href: directions, target: "_blank", rel: "noopener" },
+                U.icon("walk"), "Directions") : null,
+              tabChip(state, game, hole),
+              hole.note ? h("p", { class: "pg-note" }, hole.note) : null));
+        }
+
+        const table = new Map(S.standings(game).map((r) => [r.player_id, r]));
+        let scored = 0;
+        game.players.forEach((player, i) => {
+          const cell = S.scoreOf(game, player.id, hole.id);
+          const strokes = cell ? cell.strokes : null;
+          if (strokes !== null) scored += 1;
+          const key = JSON.stringify([player.name, hole.id, hole.par, index]);
+          let entry = rows.get(player.id);
+          if (!entry || entry.key !== key) {
+            const row = playerRow(game, player, hole, index + 1, live);
+            if (entry) list.replaceChild(row.li, entry.row.li);
+            entry = { key, row };
+            rows.set(player.id, entry);
+          }
+          entry.row.update(strokes, table.get(player.id), S.penaltiesOf(game, player.id, hole.id), !!(cell && cell.note));
+          // Only a line that is new, or out of order, is moved.
+          if (list.children[i] !== entry.row.li) list.insertBefore(entry.row.li, list.children[i] || null);
+        });
+        const playing = new Set(game.players.map((p) => p.id));
+        for (const [id, entry] of rows) {
+          if (!playing.has(id)) { entry.row.li.remove(); rows.delete(id); }
+        }
+
+        const text = `${scored} of ${game.players.length} scored on this hole` + (live ? " · tap a name for penalties and notes" : "");
+        if (status.textContent !== text) status.textContent = text;
+
+        const last = index === game.holes.length - 1;
+        const everyone = scored === game.players.length;
+        const before = index > 0 ? game.holes[index - 1].id : null;
+        const after = last ? null : game.holes[index + 1].id;
+        if (changed("nav", JSON.stringify([index, before, after, everyone]))) {
+          U.fill(nav,
+            U.button(index === 0 ? "First hole" : `Hole ${index}`, { icon: "left", disabled: index === 0, onclick: () => pick(before) }),
+            last && live
+              ? U.button("Finish the round", { kind: "primary", icon: "trophy", onclick: () => setStatus(state, "finished") })
+              : U.button(last ? "Last hole" : `Hole ${index + 2}`, { kind: everyone ? "primary" : "soft",
+                icon: "right", disabled: last, onclick: () => pick(after) }));
+        }
+
+        // The hole strip stays where it is; when the hole changes, bring its pill into view.
+        if (shownHole !== hole.id) {
+          const on = pills.querySelector(".on");
+          if (on) pills.scrollLeft = Math.max(0, on.offsetLeft - pills.clientWidth / 2 + on.offsetWidth / 2);
+        }
+        shownHole = hole.id;
       }
-      shownHole = hole.id;
+
+      return {
+        update,
+        parts: [live ? null : U.notice("This round is finished. Reopen it from the ⋯ menu to change scores.", "info", "trophy"),
+          pills, card, list, status, nav],
+      };
+    }
+
+    function update(game) {
+      queueMicrotask(U.holdFocus(box));     // if a redraw replaces the control that has the focus, give it back
+      const ready = game.holes.length && game.players.length;
+      const next = !ready ? `empty ${game.holes.length ? "players" : "holes"}`
+        : game.status === "planned" ? `planned ${game.holes.length} ${game.players.length}` : `round ${game.status}`;
+      if (next !== stage) {
+        stage = next;
+        round = null;
+        if (!ready) {
+          U.fill(box, h("div", { class: "pg-card" }, U.empty("flag", "Not ready to play yet",
+            !game.holes.length ? "Add the bars and drinks for this course first." : "Add the players first.",
+            U.button("Open setup", { kind: "primary", icon: "sliders", onclick: () => state.go("setup") }))));
+        } else if (game.status === "planned") {
+          U.fill(box, h("div", { class: "pg-big-action" },
+            h("h2", {}, "Ready to tee off?"),
+            h("p", {}, `${U.plural(game.holes.length, "hole")} and ${U.plural(game.players.length, "player")}. `
+              + "Anyone signed in can keep score for anyone."),
+            U.button("Start the round", { kind: "primary", block: true, icon: "play", onclick: () => setStatus(state, "live") })));
+        } else {
+          round = roundParts(game.status === "live");
+          U.fill(box, round.parts);
+        }
+      }
+      if (round) round.update(game);
     }
     return { update, destroy() {} };
   }
@@ -557,16 +636,16 @@
     function update(game) {
       const old = box.querySelector(".pg-scroll");
       const scroll = old ? old.scrollLeft : 0;
-      Core.clear(box);
       if (!game.players.length) {
-        box.append(h("div", { class: "pg-card" }, U.empty("trophy", "No players yet", "Add the players and the board fills in.",
+        U.fill(box, h("div", { class: "pg-card" }, U.empty("trophy", "No players yet", "Add the players and the board fills in.",
           U.button("Open setup", { kind: "primary", icon: "sliders", onclick: () => state.go("setup") }))));
         return;
       }
+      // Built first and put on the page in one step, so the page never stands half empty.
+      const parts = [];
       const table = S.standings(game);
-      const winner = winnerCard(game, table);
-      if (winner) box.append(winner);
-      box.append(h("section", { class: "pg-card pg-card-flush" },
+      parts.push(winnerCard(game, table));
+      parts.push(h("section", { class: "pg-card pg-card-flush" },
         h("ol", { class: "pg-ranks" }, table.map((row) => h("li", {},
           h("button", { type: "button", class: "pg-rank-row" + (row.rank === 1 ? " lead" : ""),
             onclick: () => playerSheet(state, row.player_id) },
@@ -580,15 +659,17 @@
           h("span", { class: "pg-topar pg-tone-" + (row.started ? (row.to_par < 0 ? "under" : row.to_par > 0 ? "over" : "par") : "none") },
             row.started ? U.toPar(row.to_par) : "–")))))));
       if (game.holes.length) {
-        box.append(h("section", { class: "pg-card pg-card-flush" }, h("h2", {}, "Scorecard"), scorecard(state, game, table),
+        parts.push(h("section", { class: "pg-card pg-card-flush" }, h("h2", {}, "Scorecard"), scorecard(state, game, table),
           h("p", { class: "pg-legend" }, h("span", {}, h("i", {}), "under par"), h("span", {}, h("i", { class: "over" }), "over par"),
             h("span", {}, "small numbers are penalties"))));
-        box.querySelector(".pg-scroll").scrollLeft = scroll;
-        if (game.status !== "planned") box.append(tabCard(state, game));
+        if (game.status !== "planned") parts.push(tabCard(state, game));
       }
       if (game.forfeit && game.status !== "finished") {
-        box.append(h("p", { class: "pg-hint" }, `Forfeit for last place: ${game.forfeit}`));
+        parts.push(h("p", { class: "pg-hint" }, `Forfeit for last place: ${game.forfeit}`));
       }
+      U.fill(box, parts);
+      const wide = box.querySelector(".pg-scroll");
+      if (wide) wide.scrollLeft = scroll;
     }
     return { update, destroy() {} };
   }
@@ -688,13 +769,39 @@
         mounted = null;
       }
 
+      // The header and the notices are only rebuilt when they say something new,
+      // so a score tap leaves everything above the list alone.
+      let headKey = null;
+      let noticeKey = null;
+      const setHead = (key, build) => { if (key !== headKey) { headKey = key; U.fill(head, build()); } };
+      const setNotice = (text) => { if (text !== noticeKey) { noticeKey = text; U.fill(notices, text ? U.notice(text, "warn") : null); } };
+      const plainHead = () => setHead("plain", () => [
+        h("a", { class: "pg-back", href: "#/", "aria-label": "Back to games" }, U.icon("left")), h("h1", {}, "Game")]);
+
+      // Make a change without moving the page: what is under a finger stays under it.
+      // The section's top edge is put back where it was, whether the page lost its
+      // place or something above the section (a notice) came or went.
+      function inPlace(change) {
+        const scrolled = window.scrollY > 0;
+        const top = content.getBoundingClientRect().top;
+        change();
+        const moved = content.getBoundingClientRect().top - top;
+        if (scrolled && Math.abs(moved) >= 1) window.scrollBy(0, moved);
+      }
+
       function draw(result, err) {
         if (!result) {
+          if (state.view && state.view.game && mounted) {
+            // The game is on the screen: leave it there and say what went wrong.
+            const message = err ? ui.errorMessage(err) : "Couldn't load the latest changes.";
+            inPlace(() => setNotice(message));
+            if (err) console.info("game redraw failed", err);
+            return;
+          }
           unmount();
           tabBar.classList.add("pg-hidden");
-          Core.clear(head).append(h("a", { class: "pg-back", href: "#/", "aria-label": "Back to games" }, U.icon("left")),
-            h("h1", {}, "Game"));
-          Core.clear(notices);
+          plainHead();
+          setNotice("");
           Core.clear(content).append(U.notice(err ? ui.errorMessage(err) : "Loading…", "warn"),
             U.button("Try again", { icon: "undo", onclick: () => watcher.refresh() }));
           return;
@@ -705,35 +812,36 @@
           unmount();
           if (state.sheet) state.sheet.close();
           tabBar.classList.add("pg-hidden");
-          Core.clear(head).append(h("a", { class: "pg-back", href: "#/", "aria-label": "Back to games" }, U.icon("left")),
-            h("h1", {}, "Game"));
-          Core.clear(notices);
+          plainHead();
+          setNotice("");
           Core.clear(content).append(h("div", { class: "pg-card" }, U.empty("flag", "This game is gone",
             "It was deleted, or the link is wrong.", h("a", { class: "pg-btn pg-btn-primary", href: "#/" }, "Back to games"))));
           return;
         }
-        document.title = `${game.title} · ${APP_INFO.shortName}`;
-        const status = STATUS[game.status] || STATUS.planned;
-        Core.clear(head).append(
-          h("a", { class: "pg-back", href: "#/", "aria-label": "Back to games" }, U.icon("left")),
-          h("h1", {}, game.title),
-          h("span", { class: "pg-chip" + status.tone }, status.label),
-          U.iconButton("more", "More", { onclick: () => gameMenu(state) }));
-        Core.clear(notices);
-        if (result.offline) {
-          notices.append(U.notice(result.pending ? "Offline. Your changes are saved on this phone and sync when you're back."
-            : "Offline: showing the last copy.", "warn"));
-        }
         if (!state.tab) state.tab = defaultTab(game);
-        tabBar.classList.remove("pg-hidden");
-        tabs.select(state.tab);
-        if (!mounted || mounted.name !== state.tab) {
-          unmount();
-          Core.clear(content);
-          mounted = { name: state.tab, tab: makers[state.tab](content, state) };
-        }
-        mounted.tab.update(game);
-        if (state.sheet) state.sheet.redraw();
+        const show = () => {
+          if (document.title !== `${game.title} · ${APP_INFO.shortName}`) document.title = `${game.title} · ${APP_INFO.shortName}`;
+          const status = STATUS[game.status] || STATUS.planned;
+          setHead(JSON.stringify([game.title, game.status]), () => [
+            h("a", { class: "pg-back", href: "#/", "aria-label": "Back to games" }, U.icon("left")),
+            h("h1", {}, game.title),
+            h("span", { class: "pg-chip" + status.tone }, status.label),
+            U.iconButton("more", "More", { onclick: () => gameMenu(state) })]);
+          setNotice(!result.offline ? "" : result.pending
+            ? "Offline. Your changes are saved on this phone and sync when you're back." : "Offline: showing the last copy.");
+          tabBar.classList.remove("pg-hidden");
+          tabs.select(state.tab);
+          if (!mounted || mounted.name !== state.tab) {
+            unmount();
+            Core.clear(content);
+            mounted = { name: state.tab, tab: makers[state.tab](content, state) };
+          }
+          mounted.tab.update(game);
+          if (state.sheet) state.sheet.redraw();
+        };
+        // A redraw of the section that is already up is no reason for the page to move.
+        if (mounted && mounted.name === state.tab) inPlace(show);
+        else show();
       }
 
       const watcher = S.watchGame(id, draw);

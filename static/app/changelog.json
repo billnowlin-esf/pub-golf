@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.4.4",
+    "date": "2026-12-06",
+    "changes": [
+      "Tapping + or − on the Play screen no longer sends the page back to the top. The list stays where it is, so a second tap lands on the same player.",
+      "The screen is no longer rebuilt after every score: only the numbers change. Scores from other phones arrive the same way, without moving the page.",
+      "The Offline notice no longer pushes the list down under your finger when it appears or goes away."
+    ]
+  },
+  {
     "version": "0.4.3",
     "date": "2026-12-06",
     "changes": [

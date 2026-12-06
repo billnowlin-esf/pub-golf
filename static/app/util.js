@@ -282,6 +282,14 @@
       initials(name));
   }
 
+  // Give el new children in one step. Clearing it first and appending after
+  // leaves the page empty for a moment, and a phone that lays the page out in
+  // that moment loses its place (it jumps to the top).
+  function fill(el, ...children) {
+    el.replaceChildren(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+    return el;
+  }
+
   function debounce(fn, ms) {
     let timer = null;
     const run = (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
@@ -459,7 +467,7 @@
   App.util = {
     icon, button, iconButton, sheet, menu, toPar, signed, scoreName, scoreTone, ordinal, plural, formatDay, today, ago,
     distance, walkMinutes, initials, avatar, debounce, storage, copyText, share, vibrate, empty, notice, stepper,
-    segmented, onEvents, sectionFor, go, holdFocus, money, parseMoney, MINUS,
+    segmented, onEvents, sectionFor, go, holdFocus, fill, money, parseMoney, MINUS,
   };
   start();
 })();
