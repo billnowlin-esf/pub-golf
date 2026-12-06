@@ -488,7 +488,7 @@
 
         const tab = tabText(S.tabOf(game).rows.find((r) => r.hole.id === hole.id));
         const directions = located(hole) ? App.map.directionsUrl(hole) : null;
-        if (changed("card", JSON.stringify([index, game.holes.length, hole.bar_name, hole.drink, hole.par, hole.water,
+        if (changed("card", JSON.stringify([hole.id, index, game.holes.length, hole.bar_name, hole.drink, hole.par, hole.water,
           hole.bunker, hole.note, directions, tab]))) {
           U.fill(card,
             h("p", { class: "pg-kicker" }, `Hole ${index + 1} of ${game.holes.length}`),

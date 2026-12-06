@@ -245,7 +245,12 @@ These are dashboard jobs; remind the owner rather than working around them.
   - Never write `Core.clear(el)` followed by appends on this screen. Build the
     new children first and swap them in with `U.fill(el, ...)`.
   - `inPlace` in the screen's `draw` puts the section's top edge back where it
-    was after every redraw, so a notice above it can't push the list down.
+    was after every redraw, so a notice above it can't push the list down. It
+    only works once the page is scrolled: at the very top there is nothing to
+    scroll back, and the Offline notice still moves the list by its height.
+  - A piece that is kept must be rebuilt when anything it shows, or anything
+    its handlers use, changes. Put all of that in its key (0.4.5 added the
+    hole id to the hole card's key).
   - If a redraw fails while the game is showing, the game stays and the error
     shows as a notice.
 - **Limits** (`app/games.py`, `app/bars.py`): 300 games, 36 holes, 60 players,
