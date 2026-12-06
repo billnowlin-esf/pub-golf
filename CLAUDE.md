@@ -235,6 +235,24 @@ These are dashboard jobs; remind the owner rather than working around them.
   `store.js`), so four taps send one change. Until then the tap is also in
   localStorage (`pubgolf.drafts`) and is queued at the next start if the app
   died first.
+- **A redraw of the game screen must not move the page** (0.4.4). On the
+  owner's iPhone a + or − tap sent the Play screen back to the top, and the
+  next tap hit another player. It never reproduced in Chromium or in desktop
+  WebKit (WebKitGTK), so the cause was not pinned down. What 0.4.4 does:
+  - The Play screen (`playTab` in `game.js`) is built once and kept. A redraw
+    only changes the pieces whose content changed. A player's row and its
+    + and − buttons stay the same elements while scores change.
+  - Never write `Core.clear(el)` followed by appends on this screen. Build the
+    new children first and swap them in with `U.fill(el, ...)`.
+  - `inPlace` in the screen's `draw` puts the section's top edge back where it
+    was after every redraw, so a notice above it can't push the list down. It
+    only works once the page is scrolled: at the very top there is nothing to
+    scroll back, and the Offline notice still moves the list by its height.
+  - A piece that is kept must be rebuilt when anything it shows, or anything
+    its handlers use, changes. Put all of that in its key (0.4.5 added the
+    hole id to the hole card's key).
+  - If a redraw fails while the game is showing, the game stays and the error
+    shows as a notice.
 - **Limits** (`app/games.py`, `app/bars.py`): 300 games, 36 holes, 60 players,
   40 penalties in play, 200 penalties per player, 2000 bars. Removed rows are
   kept (soft delete) and count too, up to four times each per-game limit.
